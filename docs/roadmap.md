@@ -9,7 +9,7 @@ These are goals and ideas. Check the checkout and Git history for what actually 
 | Outcome | Independent starts | How to tell it works |
 | --- | --- | --- |
 | Get friends into the same game | Developer setup, build checks, safe automatic publishing | Two clean checkouts can join the same build. A failed change stays off main. |
-| Ride together | Aster's gait animations and chase camera | Each rider can distinguish the other's walk, trot, canter, gallop and landing. |
+| Bring Aster onto the trail | Take the [animated horse](../README.md#ride-aster) out of the test arena and tune the chase view on a bend. | Each rider can distinguish the other's gait and see the landing through the turn. |
 | Find a gathering spot | A pine trail, a meeting clearing or a bell | A visitor follows the trail without voice chat. Both riders hear one ring. |
 | Build a jump and try it | Rail placement and scoring can use the same fixed test obstacle | A guest cannot delete the rail. Both see a clean crossing score once. |
 | Come back tomorrow | Save one rail with a stable owner once placement works | Restart the server. The rail returns and only the right player can edit it. |

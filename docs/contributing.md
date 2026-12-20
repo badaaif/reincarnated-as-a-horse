@@ -28,14 +28,15 @@ Look at recent changes, the [vision](vision.md) and the [roadmap](roadmap.md). S
 
 Fetch and integrate the latest remote main on the feature branch. Review the full diff against that base. Test the exact commit to publish. Each new commit or integration invalidates earlier results.
 
-For code, content, configuration or build changes, run these checks from the project root with the default arena. Run the network tests one at a time or give each server a unique `PORT`.
+For code, content, configuration or build changes, run these checks in an isolated checkout with the default arena and its editor closed. Use a cold build so the standalone tests load the current module. Run the network tests one at a time or give each server a unique `PORT`.
 
 ```sh
-./Tools/server.sh build
+./Tools/server.sh build-cold
 ./Tools/test-unit.sh
 ./Tools/test-server.sh
 ./Tools/test-server.sh RailFixture RailJumpProbe
 ./Tools/test-server.sh RailFixture RailBlockProbe
+./Tools/test-server.sh RideAsterProbe
 ```
 
 Require a successful build, every expected test accounted for, and both clients passing each probe. Run all additional gameplay probes documented by the affected slices, including successful and rejected actions. Check late joins for persistent session state and a restart when changing saved data. For runtime or visual changes, also run the [rendered gameplay check](#rendered-gameplay-check). For documentation alone, check instructions against the checkout, relative links, anchors and `git diff --check` against the base.

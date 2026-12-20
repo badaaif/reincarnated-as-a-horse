@@ -10,7 +10,7 @@ Use this guide when adding a playable action, world object, biome or game mechan
    git fetch origin main
    git worktree add --no-track -b slice/place-a-rail ../horse-place-a-rail origin/main
    cd ../horse-place-a-rail
-   ./Tools/server.sh build
+   ./Tools/server.sh build-cold
    ./Tools/test-unit.sh
    ./Tools/test-server.sh
    ./Tools/test-server.sh RailFixture RailJumpProbe
@@ -26,7 +26,7 @@ Use this guide when adding a playable action, world object, biome or game mechan
 
 ## Own your files
 
-Each slice owns one folder per kind of file, named after the slice in PascalCase.
+Each slice owns one folder per kind of file, named after the slice in PascalCase. Keep feature-specific asset scripts in `Tools/<Slice>/`, as in [Ride Aster](../README.md#ride-aster).
 
 | Slice | Source | Content | Feature name |
 | --- | --- | --- | --- |
