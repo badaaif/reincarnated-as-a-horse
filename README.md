@@ -1,6 +1,6 @@
 # Reincarnated as a Horse
 
-An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The Blender model and the Unreal multiplayer prototype are separate. The prototype uses cone markers in a bounded test arena while Aster's mesh and animations await import.
+An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The multiplayer arena uses Aster’s low-poly skeletal mesh, four gaits and jump from the Blender diorama. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
 
 ## Run local multiplayer
 
@@ -18,6 +18,23 @@ The server runs through UnrealEditor in headless server mode and binds to loopba
 After building, run `./Tools/test-server.sh` for an isolated loopback test on UDP 17777. It starts a dedicated server and two headless clients, checks that each observes its peer galloping and jumping, and stops all three processes. Logs stay under `build/network-*`. Run `./Tools/test-unit.sh` for the automation tests.
 
 To build a gameplay slice in parallel with friends, see [Build a slice](docs/slices.md). It covers feature folders, the shared rail fixture and per-slice tests such as `./Tools/test-server.sh RailFixture RailJumpProbe`.
+
+## Editor Hot Reload
+
+With this project open in Unreal Editor, run `./Tools/server.sh reload` after a C++ implementation change. Look for **Reload/Re-instancing Complete** in the editor log. Restart Play In Editor to recreate characters after setup changes. The usual `build` command lets Unreal detect a running editor. For reflected type changes or standalone testing, close the project, run `./Tools/server.sh build-cold`, then restart the server and clients. Standalone sessions do not receive editor patches.
+
+## Ride Aster
+
+The default RideAster feature uses the assets in `Content/Features/RideAster`. Run `./Tools/test-unit.sh HorseGame.RideAster` to check the skeleton and clip durations and `./Tools/test-server.sh RideAsterProbe` to check peer playback.
+
+To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/aster`.
+
+```sh
+blender -b Art/Aster-Diorama.blend --python-exit-code 1 -P Tools/RideAster/export.py
+"${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine/Binaries/Linux/UnrealEditor-Cmd" \
+  "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/RideAster/import_aster.py" \
+  -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
+```
 
 ## Low-poly Aster
 
