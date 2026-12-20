@@ -10,4 +10,6 @@ class UPinePostcardFeature : public UPastureFeature
     GENERATED_BODY()
 public:
     virtual void OnWorldBeginPlay(UWorld& World) override;
+private:
+    FTimerHandle FilmTimer;
 };

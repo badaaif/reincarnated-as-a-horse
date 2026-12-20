@@ -32,7 +32,37 @@ edit.connect_material_expressions(mult, "", glow, "A")
 edit.connect_material_expressions(glass, "", glow, "B")
 edit.connect_material_property(glow, "", u.MaterialProperty.MP_EMISSIVE_COLOR)
 assets.save_loaded_asset(mat)
-for name in ["Valley", "Grove"]:
+# Only foliage pays for vertex motion. World-space waves keep petals and stems together.
+wind = assets.duplicate_asset(root + "/Paint", root + "/Breeze")
+position = edit.create_material_expression(
+    wind, u.MaterialExpressionWorldPosition, -650, -420
+)
+clock = edit.create_material_expression(wind, u.MaterialExpressionTime, -650, -240)
+bend = edit.create_material_expression(wind, u.MaterialExpressionCustom, -350, -350)
+inputs = []
+for key in ["P", "Seconds"]:
+    pin = u.CustomInput()
+    pin.set_editor_property("input_name", key)
+    inputs.append(pin)
+bend.set_editor_property("inputs", inputs)
+bend.set_editor_property(
+    "code",
+    """
+float gust = sin(Seconds * 1.65 + dot(P.xy, float2(.004, -.008)));
+float rustle = sin(Seconds * 3.1 + dot(P.xy, float2(.019, .012)));
+float height = max(P.z, 0.0);
+float strength = height < 90 ? 6.0 * saturate(height / 30.0) : 16.0 * saturate(height / 900.0);
+float sway = strength * (gust + 0.33 * rustle);
+return float3(0.32 * sway, sway, -abs(sway) * .08);
+""",
+)
+assert edit.connect_material_expressions(position, "", bend, "P")
+assert edit.connect_material_expressions(clock, "", bend, "Seconds")
+assert edit.connect_material_property(
+    bend, "", u.MaterialProperty.MP_WORLD_POSITION_OFFSET
+)
+assets.save_loaded_asset(wind, False)
+for name in ["Valley", "Grove", "Foliage", "Sails", "Clouds", "Current"]:
     task = u.AssetImportTask()
     task.filename = str(
         Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
@@ -56,7 +86,7 @@ for name in ["Valley", "Grove"]:
     task.options = ui
     tools.import_asset_tasks([task])
     mesh = task.get_objects()[0]
-    mesh.set_material(0, mat)
+    mesh.set_material(0, wind if name == "Foliage" else mat)
     if name == "Valley":
         mesh.get_editor_property("body_setup").set_editor_property(
             "collision_trace_flag", u.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE
@@ -65,8 +95,13 @@ for name in ["Valley", "Grove"]:
     actor = spawn(u.StaticMeshActor)
     comp = actor.static_mesh_component
     comp.set_static_mesh(mesh)
-    if name == "Grove":
+    if name != "Valley":
         comp.set_collision_enabled(u.CollisionEnabled.NO_COLLISION)
+    if name in ["Sails", "Clouds", "Current"]:
+        comp.set_mobility(u.ComponentMobility.MOVABLE)
+        actor.set_editor_property("tags", ["Valley" + name])
+    if name in ["Clouds", "Current"]:
+        comp.set_cast_shadow(False)
     u.log("EXTENTS " + str(actor.get_actor_bounds(False)))
 for y in (-105, 105):
     spawn(u.PlayerStart, (-1800, y, 110))

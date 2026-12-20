@@ -212,6 +212,7 @@ for z, w in [(0, 2.57), (5.6, 2.12), (8.5, 1.89)]:
 taper(22, 0.6, 8.74, 2.1, 0.15, 2.35, "a12e1c", 12, 0.03)
 block(19.76, 0.6, 1.2, 0.6, 1.48, 2.4, wood)
 block(19.6, 0.6, 7.65, 2.5, 0.48, 0.48, wood)
+export("Valley")
 for j in range(4):
     angle = 0.62 + j * pi / 2
 
@@ -226,7 +227,7 @@ for j in range(4):
     for radius in [1.45, 2.3, 3.15, 4, 4.92]:
         sail(radius, 0.56, 0.064, 1.08, 18.28, "9e612b")
 random.setstate(state)
-export("Valley")
+export("Sails")
 
 
 def crown(x, y, z, w, h, color):
@@ -277,6 +278,11 @@ for x, y, h in trees:
         crown(x, y, h * (0.25 + j * 0.145), h * (0.215 - 0.032 * j), h * 0.355, c)
 
 
+# Save crowns separately while the ground geometry is generated.
+crowns = verts, faces, colors
+verts, faces, colors = [], [], []
+
+
 # Worn wheel tracks with an irregular grassy shoulder.
 def edge(t, i):
     widths = [-2.25, -1.85, -1.28, -0.71, 0.71, 1.28, 1.85, 2.25]
@@ -311,6 +317,8 @@ for i in range(950):
         5,
     )
 
+ground = verts, faces, colors
+verts, faces, colors = crowns
 # Swathes of wildflowers leave the centre of the trail open.
 for i in range(490):
     x = r(-33, 39)
@@ -337,8 +345,13 @@ for i in range(490):
             taper(a + dx, b + 0.15, h - 0.05, 0.035, 0.091, 0.078, flower, 5)
             taper(a + dx, b + 0.15, h + 0.028, 0.09, 0.028, 0.047, flower, 5)
     if i % 4 == 0:
+        foliage = verts, faces, colors
+        verts, faces, colors = ground
         w = r(0.19, 0.65)
         clump(x, y, -0.08, w, w * 0.83, pick(["787779", "92918a", "767d76"]))
+        verts, faces, colors = foliage
+export("Foliage")
+verts, faces, colors = ground
 for s in [-1, 1]:
     for j in range(180):
         y = r(-45, 45)
@@ -347,15 +360,23 @@ for s in [-1, 1]:
         x = -4 + s * r(2.42, 3.25)
         w = r(0.26, 0.91)
         clump(x, y, -0.58, w, w * 1.18, pick(["647679", "879193", "6c767a"]))
-for i in range(350):
-    block(
-        r(-6.7, -1.3),
-        r(-35, 35),
-        -0.484,
-        r(0.03, 0.12),
-        r(0.22, 1.6),
-        0.01,
-        pick(["77d5cd", "48bdc1", "e0f6e4"]),
-    )
 export("Grove")
+# A repeating ten-metre stretch allows the current to wrap outside both banks.
+for i in range(62):
+    x, y = r(-6.7, -1.3), r(0, 10)
+    width, length = r(0.04, 0.15), r(0.25, 1.65)
+    paint = pick(["77d5cd", "48bdc1", "e0f6e4"])
+    for tile in range(-8, 8):
+        block(x, y + 10 * tile, -0.476, width, length, 0.012, paint)
+export("Current")
+# Low, wide clouds at several distances, carried around the valley together.
+for i in range(16):
+    a = i * pi / 8
+    distance = r(78, 115)
+    x, y = distance * cos(a), distance * sin(a)
+    z = r(17, 27)
+    for j in range(6):
+        w = r(4, 10)
+        clump(x + r(-9, 9), y + r(-9, 9), z, w, w * r(0.33, 0.68), "fff5df")
+export("Clouds")
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "PineValley.blend"))

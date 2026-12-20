@@ -19,7 +19,7 @@ export MAP=/Game/Features/PineValley/PineTrail
 
 ## Rebuild art
 
-Use an isolated checkout with the editor closed. Move the generated Content/Features/PineValley folder aside before regenerating. Blender writes two FBX batches and the source scene in build. Unreal creates the material and test level.
+Use an isolated checkout with the editor closed. Move the generated Content/Features/PineValley folder aside before regenerating. Blender writes six FBX batches and the source scene in build. Unreal creates the materials and test level.
 
 ```sh
 blender -b --python-exit-code 1 -P Tools/PineValley/model.py
@@ -27,3 +27,9 @@ blender -b --python-exit-code 1 -P Tools/PineValley/model.py
   "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/PineValley/import_scene.py" \
   -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
 ```
+
+## Motion review
+
+The moving parts are cosmetic. The sails, cloud bank and repeating current follow server time on rendered clients. The Breeze material bends foliage on the GPU. The ground, tree trunks, bridge and mill tower stay solid.
+
+For a short sequence, join with `-PastureFeatures=PinePostcard -PineFilm -UseFixedTimeStep -FPS=30`. Check the PineFilm screenshots for moving sails centred on the axle, drifting clouds, ripples travelling along the channel and anchored stems. Leave capture flags off during the rendered performance check.
