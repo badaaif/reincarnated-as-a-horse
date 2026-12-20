@@ -1,5 +1,9 @@
 # Reincarnated as a Horse
 
+## Slices
+
+Before changing gameplay code, read [Build a slice](docs/slices.md). Keep a slice's code, assets and tests in its own feature folders, and attach it through `UPastureFeature`. Changes to shared files land separately.
+
 ## Art direction
 
 Use **low-poly diorama** for the horse, other characters, props, and environments. Build miniature scenes with simple geometric forms, broad color areas, and soft lighting that separates overlapping shapes.

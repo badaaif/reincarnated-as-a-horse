@@ -1,6 +1,23 @@
 # Reincarnated as a Horse
 
-An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The current milestone is an animated horse in Blender. The Unreal project is a starter project. It does not yet contain the horse, a playable level, or gameplay controls.
+An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The Blender model and the Unreal multiplayer prototype are separate. The prototype uses cone markers in a bounded test arena while Aster's mesh and animations await import.
+
+## Run local multiplayer
+
+Use the Linux Unreal Engine 5.9 installation. Set `UE_ROOT` if the installation is outside `~/.local/opt/UnrealEngine-5.9.0`. From the repository root, build once and start the dedicated server.
+
+```sh
+./Tools/server.sh build
+./Tools/server.sh run
+```
+
+Run `./Tools/server.sh join` in a separate terminal for each player. Hold W to move and A or D to steer while moving. Release W or hold S to brake. Use 1–4 for walk, trot, canter and gallop. Space jumps.
+
+The server runs through UnrealEditor in headless server mode and binds to loopback on UDP 7777. For a trusted LAN, set `BIND` to the host's LAN IP when starting the server and use `./Tools/server.sh join HOST_IP:7777` from another machine with the same build. Set `PORT` to change the port. Stop the server with Ctrl+C. Sessions are temporary and have no account authentication.
+
+After building, run `./Tools/test-server.sh` for an isolated loopback test on UDP 17777. It starts a dedicated server and two headless clients, checks that each observes its peer galloping and jumping, and stops all three processes. Logs stay under `build/network-*`. Run `./Tools/test-unit.sh` for the automation tests.
+
+To build a gameplay slice in parallel with friends, see [Build a slice](docs/slices.md). It covers feature folders, the shared rail fixture and per-slice tests such as `./Tools/test-server.sh RailFixture RailJumpProbe`.
 
 ## Low-poly Aster
 
