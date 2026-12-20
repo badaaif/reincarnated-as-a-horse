@@ -42,12 +42,28 @@ Require a successful build, every expected test accounted for, and both clients 
 
 ### Rendered gameplay check
 
-Use the [gameplay performance requirement](../AGENTS.md#gameplay-performance). Record the candidate commit, hardware, build, resolution, quality settings, map, enabled features and player count. Compare with the same setup on the baseline where one exists. For the first measurement, save the result as the baseline. Keep the normal gameplay camera. A client using `-nullrhi` can supply the second player but cannot provide rendering measurements.
+Use the [gameplay performance requirement](../AGENTS.md#gameplay-performance). Record the candidate commit, hardware, build, resolution, quality settings, map, enabled features and player count. Compare with the same setup on the baseline where one exists. For the first measurement, save the result as the baseline. Keep the normal gameplay camera. A client using `-nullrhi` can supply the second player but cannot provide rendering measurements. Frame caps used by headless probes apply only to those probes.
 
 1. Warm up the level, shaders and assets. Start recording client frame times before the action. Use Unreal's CSV profiler or an equivalent frame-time capture. Keep resolution and graphics settings fixed.
 2. Ride the approach, perform the action and watch a second horse do it. Include the busiest view introduced by the change. Measure at least 20 seconds of continuous play, repeating the action if needed. Keep gameplay stalls in the sample.
 3. Check every rolling group of 80 consecutive frame times. A group over 1,000 ms fails the sustained floor. Report the slowest group, the 99th percentile and the longest frame. Investigate hitches even when the sustained rate passes.
 4. If the run fails, profile the slow scene, fix the bottleneck and repeat under the same conditions. Mark absent measurements as unverified. Averages alone cannot establish a pass.
+
+For a repeatable arena run, start these processes in separate terminals from the same build. Start the last client after the rendered client has loaded the arena. Both horses then approach the rail and jump. Use an unused port if another session is running.
+
+```sh
+PORT=17778 ./Tools/server.sh run -PastureFeatures=RailFixture,RailJumpProbe
+```
+
+```sh
+./Tools/server.sh join 127.0.0.1:17778 -PastureFeatures=RailFixture,RailJumpProbe -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -NoVSync -ExecCmds="t.MaxFPS 240" -csvCaptureFrames=7500 -ExitAfterCsvProfiling -stdout
+```
+
+```sh
+./Tools/server.sh join 127.0.0.1:17778 -PastureFeatures=RailFixture,RailJumpProbe -nullrhi -ExecCmds="t.MaxFPS 60" -stdout
+```
+
+Confirm both clients logged a passing jump. Read the rendered client's CSV path from its log. Use the `FrameTime` column in milliseconds and exclude startup and loading. Extend the capture if it missed the action or has too little gameplay. Stop the peer and server after the run. The arena establishes a reference for movement. Profile a new biome or mechanic in its own scene as well.
 
 ## Publish
 
