@@ -15,19 +15,28 @@ faces = []
 colors = []
 
 
-def face(points, color):
+def face(points, color, alpha=None):
+    # A list paints each corner. Steep faces darken near the ground as cheap baked occlusion.
     n = len(verts)
     verts.extend(points)
     faces.append(tuple(range(n, len(verts))))
-    colors.extend(
-        [
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = points[:3]
+    ux, uy, uz, vx, vy, vz = bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az
+    nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    steep = abs(nz) < 0.6 * (nx * nx + ny * ny + nz * nz) ** 0.5
+    for k, p in enumerate(points):
+        c = color[k] if isinstance(color, list) else color
+        shade = 0.66 + 0.34 * min(1, max(0, p[2]) / 0.9) if steep and AO else 1
+        glow = 1 if c in ("ffbc45", "ffb633") else 0
+        colors.append(
             (
-                *[(v / 255) ** 1.42 for v in bytes.fromhex(color)],
-                1 if color in ("ffbc45", "ffb633") else 0,
+                *[shade * (v / 255) ** 1.42 for v in bytes.fromhex(c)],
+                glow if alpha is None else alpha[k] if isinstance(alpha, list) else alpha,
             )
-        ]
-        * len(points)
-    )
+        )
+
+
+AO = True
 
 
 def export(name):
@@ -107,7 +116,14 @@ wood = "663728"
 # Stepped banks leave a channel under the deck.
 for x in [-39, 31]:
     block(x, 0, -1, 64, 130, 2, "78a543")
-block(-4, 0, -1.5, 6, 130, 2, "138896")
+block(-4, 0, -1.5, 6, 130, 2, "b59a6a")
+# Pebbles use their own draws so the forest keeps its layout.
+state = random.getstate()
+random.seed(17)
+for i in range(260):
+    taper(r(-6.9, -1.1), r(-64, 64), -0.52, r(0.05, 0.2), r(0.02, 0.08), r(0.03, 0.09),
+          pick(["8d8576", "a39a86", "6f6a62", "c2b08a"]), 5, 0.25)
+random.setstate(state)
 for i in range(22):
     block(
         -7.15 + i * 0.30,
@@ -362,12 +378,12 @@ for s in [-1, 1]:
         clump(x, y, -0.58, w, w * 1.18, pick(["647679", "879193", "6c767a"]))
 export("Grove")
 # A repeating ten-metre stretch allows the current to wrap outside both banks.
-for i in range(62):
+for i in range(34):
     x, y = r(-6.7, -1.3), r(0, 10)
     width, length = r(0.04, 0.15), r(0.25, 1.65)
     paint = pick(["77d5cd", "48bdc1", "e0f6e4"])
     for tile in range(-8, 8):
-        block(x, y + 10 * tile, -0.476, width, length, 0.012, paint)
+        block(x, y + 10 * tile, -0.095, width, length, 0.008, paint)
 export("Current")
 # Low, wide clouds at several distances, carried around the valley together.
 for i in range(16):
@@ -379,4 +395,62 @@ for i in range(16):
         w = r(4, 10)
         clump(x + r(-9, 9), y + r(-9, 9), z, w, w * r(0.33, 0.68), "fff5df")
 export("Clouds")
+
+# One translucent sheet over the channel. The material shades depth, foam and glints.
+AO = False
+face([(-7, -65, -0.1), (-1, -65, -0.1), (-1, 65, -0.1), (-7, 65, -0.1)], "48bdc1")
+export("Water")
+# A meadow tuft for instancing: dark roots and sunlit tips.
+for j in range(7):
+    a = j * 2 * pi / 7 + r(-0.3, 0.3)
+    h, lean = r(0.22, 0.42), r(0.05, 0.14)
+    bx, by = 0.05 * cos(a), 0.05 * sin(a)
+    sx, sy = -0.045 * sin(a), 0.045 * cos(a)
+    tip = (bx + lean * cos(a), by + lean * sin(a), h)
+    face(
+        [(bx - sx, by - sy, 0), (bx + sx, by + sy, 0), tip],
+        ["4f8a34", "5a9638", pick(["c4dc58", "b2d24c", "d6e868"])],
+    )
+export("Tuft")
+# Low-poly spray for hoofbeats: a droplet, a dust puff and a ripple ring.
+taper(0, 0, -0.04, 0.035, 0.035, 0.08, "eafcff", 5, 0)
+export("Droplet")
+clump(0, 0, -0.1, 0.16, 0.2, "e3c690")
+export("Puff")
+for j in range(16):
+    a, b = j * pi / 8, (j + 1) * pi / 8
+    face(
+        [(0.465 * cos(a), 0.465 * sin(a), 0), (0.5 * cos(a), 0.5 * sin(a), 0),
+         (0.5 * cos(b), 0.5 * sin(b), 0), (0.465 * cos(b), 0.465 * sin(b), 0)],
+        "f2fbff",
+    )
+export("Ring")
+# Falling leaves wrap from nine metres. Alpha holds each leaf's phase for the material.
+for i in range(420):
+    x = r(-30, 40)
+    y = path(x) + r(-14, 14)
+    phase = random.random()
+    a, w, l = r(0, pi), r(0.04, 0.07), r(0.07, 0.11)
+    c = pick(["e98b22", "f3b12c", "d9541c", "f6c842"])
+    face(
+        [(x - l * cos(a), y - l * sin(a), 9), (x - w * sin(a), y + w * cos(a), 9.02),
+         (x + l * cos(a), y + l * sin(a), 9), (x + w * sin(a), y - w * cos(a), 8.98)],
+        c, phase,
+    )
+export("Leaves")
+# A few birds circle the valley. Alpha marks how far each wing vertex flaps.
+for i in range(7):
+    a, radius, z = r(0, 2 * pi), r(24, 46), r(19, 28)
+    x, y = radius * cos(a), radius * sin(a)
+    tx, ty = -sin(a), cos(a)
+    ox, oy = cos(a), sin(a)
+    nose = (x + 0.35 * tx, y + 0.35 * ty, z)
+    tail = (x - 0.3 * tx, y - 0.3 * ty, z)
+    for s in [-1, 1]:
+        root = (x + s * 0.08 * ox, y + s * 0.08 * oy, z + 0.02)
+        tipw = (x + s * 0.75 * ox - 0.15 * tx, y + s * 0.75 * oy - 0.15 * ty, z + 0.05)
+        face([nose, root, tipw], ["2d3440", "2d3440", "39414f"], [0, 0.15, 1])
+        face([tipw, root, tail], ["39414f", "2d3440", "2d3440"], [1, 0.15, 0])
+    face([nose, (x, y, z - 0.08), tail], "232832", 0)
+export("Birds")
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "PineValley.blend"))

@@ -31,6 +31,8 @@ With this project open in Unreal Editor, run `./Tools/server.sh reload` after a 
 
 The default RideAster feature uses the assets in `Content/Features/RideAster`. Run `./Tools/test-unit.sh HorseGame.RideAster` to check the skeleton and clip durations and `./Tools/test-server.sh RideAsterProbe` to check peer playback.
 
+Gaits crossfade over 0.3 s, and jumps over 0.12 s. Aster leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes while standing. The chase camera lags slightly, widens at a gallop and dips on landing. A warm Fresnel overlay brightens Aster's sunlit edges. `Tools/RideAster/rim.py` creates it with the same editor command as the import below.
+
 To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/aster`.
 
 ```sh
