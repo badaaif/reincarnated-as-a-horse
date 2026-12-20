@@ -1,76 +1,49 @@
-# Reincarnated as a Horse — parallel development plan
+# Divide a playtest into parallel slices
 
-Give each friend and their coding agent a **vertical slice** they can play and demonstrate with two clients. They own the whole player action, including any controls, art, server decisions, multiplayer updates, feedback and tests it needs. The team can review and merge each slice separately.
+Use this plan when several people want to build at once. Pick one outcome per contributor. Agree on the shared facts first, then use a fixed example wherever another contributor's work would otherwise block you.
 
-The first shared playtest is simple. One horse places a rail. A friend follows the trail to it without voice directions, clears the rail and gets one point. Both players see the result.
+## First playtest
 
-## 0. Share one working starting point
+One horse places a rail. A friend follows a trail to it without voice directions, jumps it and gets one point. Both players see the result.
 
-The [prototype](../README.md#run-local-multiplayer) has a temporary arena, cone markers, four gaits and jumping. Keep those working while features grow around them.
+These are proposed slices. The [prototype](../README.md#run-local-multiplayer) supplies movement and a [test rail](slices.md#use-the-rail-fixture). The rail tests prove that horses can clear an obstacle or get blocked. Players still need a way to create obstacles and score jumps.
 
-1. Have one integrator gather the Unreal source, project settings, required assets, [art guidance](../AGENTS.md), launch scripts and test into a reviewed baseline commit. Check that a fresh checkout can build and run [the two-client test](../Tools/test-server.sh). Share that commit with every contributor.
-2. Agree on the first rail's dimensions, origin and forward crossing direction. Prove it can be jumped at a gallop with the current movement settings. Give both rail teams the same small rail actor or fixture with a plain box and a way to spawn it at a fixed position. Keep ownership and scoring out of the fixture.
-3. Pick one person to assemble the shared arena. Agree on where each feature attaches to the horse or arena. Put those few connections in one integration change if multiple agents would otherwise edit [Pasture.cpp](../Source/HorseGame/Pasture.cpp).
-
-[Build a slice](slices.md) describes the baseline's rail fixture, feature integration points and tests.
-
-The horse and trail teams can start from the baseline while the rail teams agree on the fixture. A permanent map layout, a general building framework and a complete save system can wait.
-
-## 1. Start these slices in parallel
-
-| Slice | What the friend and agent deliver | What lets them work alone | Two-player acceptance test |
+| Slice | What this contributor owns | How to start alone | Two-player acceptance test |
 | --- | --- | --- | --- |
-| **Ride Aster** | Show the rigged horse, match the existing gaits and jump to animation, and tune the chase view. | Use the current movement and replicated gait in the empty arena. | Each player can distinguish the other's walk, trot and gallop and see the jump land. |
-| **Place a rail** | Preview a rail, place it, reject overlaps, and let its owner remove it. Show why a request failed. | Use the box rail, cone horses and temporary session ownership. | Both players see one rail after competing requests for the same spot. A guest cannot remove it. |
-| **Clear a rail** | Detect a valid crossing on the server, count one point per clean attempt and show the result to both players. | Spawn the agreed rail at a fixed position. No editor or placement controls needed. | One jump scores once. Riding around the end or touching the rail earns nothing. |
-| **Find the jump** | Build a short original pine trail, a visible turn and a recognizable destination using the [reference board](../Art/References/PolyZ/index.html). | Build in a separate test level with a marker at the destination. | A friend can find the marker without voice directions. Check the route from the chase camera. |
+| Ride Aster | Horse mesh, gait and jump animation, chase view | Read existing movement and gait in the arena. | Each player can distinguish the other's gaits and see the landing. |
+| Place a rail | Preview, placement, overlap checks, removal and session ownership | Use the standard box rail and cone markers. | Simultaneous requests at the same spot create one rail. A guest cannot delete it. |
+| Clear a rail | Server crossing decision, score and feedback | Use the fixed rail at the origin. | One clean jump scores once. Going around or hitting the rail earns nothing. |
+| Find the jump | A pine path, a visible turn and a destination | Make a [test level](slices.md#build-a-separate-level) ending at the same type of rail. | A friend can find the rail and see the landing without directions. |
 
-With fewer contributors, start with **Place a rail** and **Clear a rail**. They can deliver a playable activity using the existing cones. With more contributors, add another independent action such as **Race a friend** using two fixed gates and a shared finish time.
+For other ideas, including a group of friends who want to work on different parts of one village, use the [world slice catalog](world-slices.md).
 
-## 2. Join the slices in one playtest
+## What each slice needs to know
 
-Merge each passing slice as it becomes ready. Keep the fixed rail for scoring tests. In the shared arena, run the same scoring logic on a player-placed rail at the end of the trail. A newly placed rail should work immediately, and a removed rail should stop scoring. Test the combined experience with a late joiner as well.
+- **Horse visuals** read gait, velocity and airborne state. They leave movement and scoring decisions with their owners.
+- **Placement** decides who can edit a rail and where it may stand. Return either the accepted rail or a reason for rejection. Keep permissions and overlap checks behind that interface.
+- **Scoring** observes the horse and the rail in [rail space](slices.md#use-the-rail-fixture). It should work for a fixed or player-created obstacle without knowing who placed it.
+- **Trail design** supplies a safe arrival and a readable approach. Use the same rail dimensions and crossing direction as the other slices.
 
-Keep the interfaces small. Placement decides whether a rail can exist and who may remove it. Scoring observes the rail and the horse's crossing. It has no reason to know who made the rail or how the placement preview works. The horse visuals read movement and gait without deciding points. If two slices need the same rule, give it one owner and test it through the interface both use.
+Test the same interface the next contributor will use. When two slices need the same rule, give it one owner. For a change to the shared contract, agree on the smallest change that unlocks both slices and land it separately.
 
-## 3. Grow the next round around new player actions
+## Combine the work
 
-| Next slice | Starts from | Proof it works |
+1. Try each slice in isolation using [Build a slice](slices.md). Confirm the default arena still works with the experimental slice disabled.
+2. Have one person assemble the playtest level. Replace its fixed rail with a rail placed during play. Confirm a new rail scores immediately and a removed rail stops scoring.
+3. Join late and verify the current layout. Run the route in both directions and record where the players get lost. Use the result to inform the [world layout decision](game-design.md).
+4. Follow the [candidate checks](contributing.md#verify-the-candidate) for the combined change. If a failure only occurs together, reproduce it with the smallest combination of features that triggers it.
+
+## Follow-up slices
+
+| Player action | Can start after | Proof it works |
 | --- | --- | --- |
-| **Return to my course tomorrow** | Place a rail | Restart the server. The rail and its owner survive, and a different player cannot claim it. Introduce stable identity and saving here. |
-| **Invite a friend to build** | Place a rail | Grant and revoke editing rights during a session. A revoked editor's next edit fails. Use stable identity when grants must survive a restart. |
-| **Ask my AI agent to build** | Place a rail | An in-game MCP tool requests the same placement as the player. Occupied spots and forbidden edits fail in both paths. |
-| **Complete a course** | Clear a rail | With two fixed rails, crossing in order completes the course once. Skipping the first does not. Then try player-placed rails. |
+| Return to my course tomorrow | Placement | Restart the server. The rail and its stable owner survive. Another player cannot claim it. |
+| Invite a friend to build | Placement | Grant and revoke editing during a session. The next unauthorized edit fails. |
+| Ask my in-game agent to build | Placement | An MCP request reaches the same placement checks as a player action. Occupied spots and forbidden edits fail in both paths. |
+| Complete a course | Scoring | Two fixed rails work in order. Skipping the first fails. Repeat with player-placed rails. |
 
-These can start independently as soon as their own prerequisite lands. Revisit [world layout](game-design.md) after watching friends find each other and build together.
+## Handoff example
 
-## How friends and coding agents contribute
+Use this level of detail when another contributor or agent takes over. A solo session needs no form.
 
-- Use one branch and isolated checkout per slice, based on the shared commit. Each friend reviews their agent's work and owns one pull request.
-- Keep feature code, assets and tests together by name. For example, the placement team owns `Source/HorseGame/Features/RailPlacement/`, `Content/Features/RailPlacement/` and its own test files. Start inside the existing HorseGame module.
-- Give a shared file one editor at a time, especially the main map, shared Blueprints, project settings and the horse class. If a slice needs a shared change, agree on the smallest interface and land it separately. Keep working with the local fixture in the meantime.
-- Include a short demo, a failure case, the two-client test result and any remaining assumptions in the pull request. The movement test checks galloping and jumping. Each slice needs its own gameplay check too.
-- A coding agent contributes source and assets for review. An in-game agent acts on behalf of a player through approved game actions. Contributors can start coding today without waiting for in-game MCP tools.
-
-### Copy this brief for each agent
-
-```text
-Slice and owner:
-Player action to demonstrate:
-Starting commit and branch:
-Owned files and folders:
-Existing interface or fixed test setup:
-What the server decides and what both players see:
-One success case and one rejected or failed action:
-How to test with two clients:
-Shared change to coordinate, if any:
-```
-
-## Coverage checklist
-
-Use the original ten responsibilities to review each slice. Only implement what the player action needs.
-
-- **Multiplayer, horse movement, world and travel** — Who acts, where does it happen and what does another player see?
-- **Building and ownership, game rules** — Who can make the change and what counts as success?
-- **Content library, creator tools, presentation** — What can the player use and how can they tell what happened?
-- **Saving and recovery, hosting and testing** — What survives a restart and how can a friend reproduce the result?
+> Build **Clear a rail** in the RailScoring feature folders. Use the fixed rail and existing movement. The server awards one point after a clean forward crossing. Both clients show the same result. Add a success probe and a failed approach probe. Keep the rail and horse classes unchanged. If you need a new shared measurement, explain which case the current interface cannot decide. Include the branch, tested revision and commands when handing back.

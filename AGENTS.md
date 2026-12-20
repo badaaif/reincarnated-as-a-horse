@@ -1,5 +1,15 @@
 # Reincarnated as a Horse
 
+## Daily workflow
+
+When asked to play, build, catch up, suggest ideas or publish, follow [Play and build with friends](docs/contributing.md). Let players explore without unsolicited tasks or spoilers. For creative decisions, use the [vision](docs/vision.md). For priorities, use the [living roadmap](docs/roadmap.md). A player can choose any idea.
+
+For ordinary builds, [verify the integrated commit](docs/contributing.md#verify-the-candidate) and automatically [publish it](docs/contributing.md#publish) when all required checks pass. A request for a PR or local work takes precedence.
+
+## Gameplay performance
+
+**80+ FPS is a hard minimum during gameplay.** For any change that can affect runtime performance, [measure a rendered multiplayer client](docs/contributing.md#rendered-gameplay-check) from the gameplay camera. Block automatic publication if performance falls below the floor or remains unverified.
+
 ## Slices
 
 Before changing gameplay code, read [Build a slice](docs/slices.md). Keep a slice's code, assets and tests in its own feature folders, and attach it through `UPastureFeature`. Changes to shared files land separately.

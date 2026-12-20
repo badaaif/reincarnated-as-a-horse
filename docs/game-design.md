@@ -1,17 +1,17 @@
-# Reincarnated as a Horse
+# How friends reach each other's creations
 
-Players live as horses in a low-poly multiplayer world. They can use their own AI agents through MCP to build places for other horses to explore.
+Use this decision guide when adding travel, connecting levels or sharing building rights. The [first playtest](module-map.md#first-playtest) works in a single test level. Keep permanent world layout open until friends have tried visiting one another.
 
-## What exists today
+## Try a visit
 
-The [Unreal prototype](../README.md#run-local-multiplayer) supports steering, braking, four gaits and jumping in a temporary arena. Cone markers stand in for horses. Aster’s model and animations live in Blender.
+One friend builds a short forest course. A second horse starts at the gathering spot. Ask the builder to lead the visitor to the first jump without voice directions. Then let the visitor lead the way back.
 
-## First visit | Open question
+Watch for moments when the pair lose sight of each other, cannot tell which trail to take or need permission to proceed. Check whether another horse can join halfway through. Use what happened to choose the next experiment.
 
-Two friends are galloping together. One has built a forest course with their agent. How does the other horse reach it?
+| If players want to… | Try | Check before expanding |
+| --- | --- | --- |
+| Ride straight from one friend's land to the next | Connected parcels | Can neighbors agree on trail connections while editing independently? |
+| Reshape a whole course privately | Separate worlds reached through a gate or invitation | Can two friends arrive together and find their way back? |
+| Build a single route together | One shared landscape | What happens if a player removes a bridge while a friend is crossing it? |
 
-- **Connected parcels** let the pair follow a trail straight onto the course. Neighbours need to agree on where the trail meets each boundary.
-- **Separate worlds** let the builder reshape the whole course independently. Friends need a way to travel together through a gate or invitation.
-- **One shared landscape** lets several builders shape the same trail. The game needs rules for conflicting edits, such as removing a bridge another player built.
-
-A useful first playtest would be to have one horse lead the other to the first jump without explaining the route over voice chat.
+When a playtest settles a choice, record the observation and decision here. Change the [roadmap](roadmap.md) only if that decision changes what comes next.

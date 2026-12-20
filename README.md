@@ -2,6 +2,10 @@
 
 An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The multiplayer arena uses Aster’s low-poly skeletal mesh, four gaits and jump from the Blender diorama. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
 
+## Build with friends
+
+Start with [the daily workflow](docs/contributing.md). Read [why we play](docs/vision.md), see [what we want to try next](docs/roadmap.md), or pick a [world object, biome or mechanic](docs/world-slices.md) to build with your agent.
+
 ## Run local multiplayer
 
 Use the Linux Unreal Engine 5.9 installation. Set `UE_ROOT` if the installation is outside `~/.local/opt/UnrealEngine-5.9.0`. From the repository root, build once and start the dedicated server.
