@@ -1,12 +1,68 @@
 # Reincarnated as a Horse
 
-An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The current milestone is an animated horse in Blender. The Unreal project is a starter project. It does not yet contain the horse, a playable level, or gameplay controls.
+An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The multiplayer arena uses Aster’s low-poly skeletal mesh, four gaits and jump from the Blender diorama. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
+
+## Build with friends
+
+Start with [the daily workflow](docs/contributing.md). Read [why we play](docs/vision.md), see [what we want to try next](docs/roadmap.md), or pick a [world object, biome or mechanic](docs/world-slices.md) to build with your agent.
+
+## Run local multiplayer
+
+Use the Linux Unreal Engine 5.9 installation. Set `UE_ROOT` if the installation is outside `~/.local/opt/UnrealEngine-5.9.0`. From the repository root, build once and start the dedicated server.
+
+```sh
+./Tools/server.sh build
+./Tools/server.sh run
+```
+
+Run `./Tools/server.sh join` in a separate terminal for each player. Hold W to move and A or D to steer while moving. Release W or hold S to brake. Use 1–4 for walk, trot, canter and gallop. Space jumps.
+
+The server runs through UnrealEditor in headless server mode and binds to loopback on UDP 7777. For a trusted LAN, set `BIND` to the host's LAN IP when starting the server and use `./Tools/server.sh join HOST_IP:7777` from another machine with the same build. Set `PORT` to change the port. Stop the server with Ctrl+C. Sessions are temporary and have no account authentication.
+
+After building, run `./Tools/test-server.sh` for an isolated loopback test on UDP 17777. It starts a dedicated server and two headless clients, checks that each observes its peer galloping and jumping, and stops all three processes. Logs stay under `build/network-*`. Run `./Tools/test-unit.sh` for the automation tests.
+
+To build a gameplay slice in parallel with friends, see [Build a slice](docs/slices.md). It covers feature folders, the shared rail fixture and per-slice tests such as `./Tools/test-server.sh RailFixture RailJumpProbe`.
+
+## Editor Hot Reload
+
+With this project open in Unreal Editor, run `./Tools/server.sh reload` after a C++ implementation change. Look for **Reload/Re-instancing Complete** in the editor log. Restart Play In Editor to recreate characters after setup changes. The usual `build` command lets Unreal detect a running editor. For reflected type changes or standalone testing, close the project, run `./Tools/server.sh build-cold`, then restart the server and clients. Standalone sessions do not receive editor patches.
+
+## Ride Aster
+
+The default RideAster feature uses the assets in `Content/Features/RideAster`. Run `./Tools/test-unit.sh HorseGame.RideAster` to check the skeleton and clip durations and `./Tools/test-server.sh RideAsterProbe` to check peer playback.
+
+To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/aster`.
+
+```sh
+blender -b Art/Aster-Diorama.blend --python-exit-code 1 -P Tools/RideAster/export.py
+"${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine/Binaries/Linux/UnrealEditor-Cmd" \
+  "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/RideAster/import_aster.py" \
+  -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
+```
+
+## Low-poly Aster
+
+Open [Aster-Diorama.blend](Art/Aster-Diorama.blend) in Blender 5.2 and press Space, or [watch the preview](Media/Aster-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.
+
+| Action | Frames | Frames per cycle |
+| --- | --- | --- |
+| Walk | 1–90 | 30 |
+| Trot | 91–170 | 20 |
+| Canter | 171–260 | 18 |
+| Gallop | 261–350 | 15 |
+| Jump | 351–385 | 35 |
+
+The active camera shows the stride from the side. Select **Trail camera** in the Outliner and press Ctrl+Numpad 0 for the chase view. Both cameras follow the forward travel object.
+
+With the Python dependencies below installed, run `./Tools/diorama.sh` to regenerate the low-poly scene from the packed reference and check the animation. This replaces `Art/Aster-Diorama.blend`.
+
+## Original Aster reference
 
 ![Aster in the studio](Media/Aster-Rigged.png)
 
 [Watch the walk, trot, and gallop preview](Media/Aster-Gaits.mp4)
 
-## Explore the animation
+### Explore the original animation
 
 Open [Aster-Gaits.blend](Art/Aster-Gaits.blend) in Blender 5.2 LTS and press Space in the viewport. The scene contains a 36-bone rig and three repeating actions at 30 fps. The camera follows the horse as it moves forward.
 

@@ -1,0 +1,159 @@
+#include "Pasture.h"
+#include "Foundation/PastureFeature.h"
+#include "Camera/CameraComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+// Unreal units per second, from Aster's stride distances at 30 fps.
+constexpr float Speeds[] = {153.f, 348.f, 486.67f, 772.f};
+} // namespace
+
+// Both peers construct identical collision when the game state replicates.
+APastureState::APastureState()
+{
+    // AInfo starts hidden, but this game state also renders the arena and its sun.
+    SetHidden(false);
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Origin")));
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+    auto Box = [&](const TCHAR* Name, FVector Location, FVector Scale) {
+        auto* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        Mesh->SetupAttachment(RootComponent);
+        Mesh->SetStaticMesh(Cube.Object);
+        Mesh->SetRelativeLocation(Location);
+        Mesh->SetRelativeScale3D(Scale);
+        Mesh->SetCollisionProfileName(TEXT("BlockAll"));
+    };
+    Box(TEXT("Floor"), {0, 0, -50}, {100, 100, 1});
+    Box(TEXT("East"), {5000, 0, 150}, {1, 100, 3});
+    Box(TEXT("West"), {-5000, 0, 150}, {1, 100, 3});
+    Box(TEXT("North"), {0, 5000, 150}, {100, 1, 3});
+    Box(TEXT("South"), {0, -5000, 150}, {100, 1, 3});
+    auto* Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
+    Sun->SetupAttachment(RootComponent);
+    Sun->SetRelativeRotation(FRotator(-55, 35, 0));
+}
+
+bool APastureState::UsesBuiltInArena(const FString& MapName)
+{
+    return UWorld::RemovePIEPrefix(MapName) == TEXT("Entry");
+}
+
+// Every peer loads the same map, so each decides the same way without replication.
+void APastureState::BeginPlay()
+{
+    Super::BeginPlay();
+    if (UsesBuiltInArena(GetWorld()->GetMapName()))
+        return;
+    TInlineComponentArray<USceneComponent*> Parts(this);
+    for (auto* Part : Parts)
+    {
+        Part->SetVisibility(false);
+        if (auto* Primitive = Cast<UPrimitiveComponent>(Part))
+            Primitive->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    }
+}
+
+APastureMode::APastureMode()
+{
+    DefaultPawnClass = AHorseRunner::StaticClass();
+    GameStateClass = APastureState::StaticClass();
+}
+
+void APastureMode::InitGame(const FString& MapName, const FString& Options, FString& Error)
+{
+    Super::InitGame(MapName, Options, Error);
+    if (!APastureState::UsesBuiltInArena(GetWorld()->GetMapName()))
+        return;
+    // Entry ships with its own start at the arena centre, where the fixed rail stands.
+    for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+        It->Destroy();
+    for (int32 I = 0; I < 16; ++I)
+    {
+        GetWorld()->SpawnActor<APlayerStart>(FVector(-1800, (I - 7.5) * 210, 110), FRotator::ZeroRotator);
+    }
+}
+
+AHorseRunner::AHorseRunner()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    bUseControllerRotationYaw = false;
+    auto* Movement = GetCharacterMovement();
+    Movement->bOrientRotationToMovement = true;
+    Movement->RotationRate = FRotator(0, 270, 0);
+    Movement->MaxWalkSpeed = Speeds[0];
+    Movement->JumpZVelocity = 420;
+    Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
+    Boom->SetupAttachment(RootComponent);
+    Boom->TargetArmLength = 600;
+    Boom->SetRelativeRotation(FRotator(-20, 0, 0));
+    auto* Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+    Camera->SetupAttachment(Boom, USpringArmComponent::SocketName);
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cone.Cone"));
+    Placeholder = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Placeholder"));
+    Placeholder->SetupAttachment(RootComponent);
+    Placeholder->SetStaticMesh(Shape.Object);
+    Placeholder->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Placeholder->SetRelativeScale3D(FVector(.8, .8, 1.7));
+}
+
+float AHorseRunner::GaitSpeed(EHorseGait Gait)
+{
+    return Speeds[FMath::Min<uint8>(static_cast<uint8>(Gait), UE_ARRAY_COUNT(Speeds) - 1)];
+}
+
+// Features attach here on every peer, including for horses that replicate to a late joiner.
+void AHorseRunner::BeginPlay()
+{
+    Super::BeginPlay();
+    GetWorld()->ForEachSubsystem<UPastureFeature>([this](UPastureFeature* Feature) { Feature->HorseReady(*this); });
+}
+
+void AHorseRunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AHorseRunner, Gait);
+}
+
+void AHorseRunner::ServerSetGait_Implementation(EHorseGait Requested)
+{
+    if (static_cast<uint8>(Requested) < UE_ARRAY_COUNT(Speeds))
+    {
+        Gait = Requested;
+        ApplyGait();
+    }
+}
+
+void AHorseRunner::ApplyGait()
+{
+    GetCharacterMovement()->MaxWalkSpeed = Speeds[static_cast<uint8>(Gait)];
+}
+
+void AHorseRunner::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    auto* PC = Cast<APlayerController>(Controller);
+    if (!PC || !PC->IsLocalController())
+        return;
+    const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
+    for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); ++I)
+        if (PC->WasInputKeyJustPressed(Keys[I]))
+            ServerSetGait(static_cast<EHorseGait>(I));
+    const float Forward = PC->IsInputKeyDown(EKeys::W) && !PC->IsInputKeyDown(EKeys::S);
+    const float Turn = PC->IsInputKeyDown(EKeys::D) - PC->IsInputKeyDown(EKeys::A);
+    AddMovementInput(GetActorForwardVector().RotateAngleAxis(Turn * 45.f, FVector::UpVector), Forward);
+    if (PC->WasInputKeyJustPressed(EKeys::SpaceBar))
+        Jump();
+    if (PC->WasInputKeyJustReleased(EKeys::SpaceBar))
+        StopJumping();
+}

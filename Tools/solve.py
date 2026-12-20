@@ -1,3 +1,4 @@
+import sys
 import numpy as np, json
 from math import pi, sin, cos
 from scipy.optimize import least_squares
@@ -51,13 +52,17 @@ def R(a):
 
 
 gaits = []
+diorama = "--diorama" in sys.argv
 for mode, (name, N, stride, duty, offsets, reps) in enumerate(
     [
         ("Walk", 30, 1.53, 0.625, [0.25, 0, 0.75, 0.5], 3),
         ("Trot", 20, 2.32, 0.425, [0, 0.5, 0.5, 0], 4),
         ("Gallop", 15, 3.86, 0.268, [0.53, 0.15, 0.39, 0], 6),
     ]
+    + ([("Canter", 18, 2.92, 0.32, [0.48, 0.24, 0.24, 0], 5)] if diorama else [])
 ):
+    if name == "Canter":
+        mode = 2
     frames = []
     errs = []
     for k in range(N):
@@ -152,4 +157,39 @@ for mode, (name, N, stride, duty, offsets, reps) in enumerate(
         frames.append(data)
     print(name, "max shoulder adjustment", max(errs), "median", np.median(errs))
     gaits.append([name, N, stride, reps, frames])
-json.dump(gaits, open("poses.json", "w"))
+
+if diorama:
+    # Extend the suspension between hind push-off and leading fore contact.
+    gallop = gaits.pop(2)
+    gaits.append(gallop)
+    cycle = gallop[-1]
+    jump = cycle[:4]
+    for i in range(1, 25):
+        t = i / 25
+        arc = 4 * t * (1 - t)
+        pose = {
+            n: ((1 - t) * np.array(a) + t * np.array(cycle[8][n])).tolist()
+            for n, a in cycle[3].items()
+        }
+        pitch = 16 * sin(2 * pi * t)
+        pose["Pelvis"][0] += pitch
+        pose["Pelvis"][2] -= 180 * arc - 160 * sin(pitch * r)
+        pose["Neck"][0] -= 13 * arc
+        pose["Head"][0] += 12 * arc
+        for fore, P, names in legs:
+            # Fold the knees early, then bring the hocks through for landing.
+            fold = sin(pi * t) ** 2
+            angles = (
+                [46, -8, 68, -61, -22]
+                if fore
+                else [12 + 36 * t, -70 + 23 * t, -28 + 55 * t, -24]
+            )
+            dif = np.diff(P, axis=0)[:-1]
+            rest = np.arctan2(-dif[:, 0], dif[:, 1]) / r
+            target = np.diff(np.r_[pose["Pelvis"][0], angles - rest, -65])
+            for n, a in zip(names, target):
+                pose[n][0] += fold * (a - pose[n][0])
+        jump.append(pose)
+    jump.extend(cycle[8:])
+    gaits.append(["Jump", len(jump), gallop[2] * len(jump) / 15, 1, jump])
+json.dump(gaits, open("diorama.json" if diorama else "poses.json", "w"))
