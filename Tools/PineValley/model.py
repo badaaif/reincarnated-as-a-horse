@@ -19,7 +19,15 @@ def face(points, color):
     n = len(verts)
     verts.extend(points)
     faces.append(tuple(range(n, len(verts))))
-    colors.extend([(*[v / 255 for v in bytes.fromhex(color)], 1)] * len(points))
+    colors.extend(
+        [
+            (
+                *[(v / 255) ** 1.42 for v in bytes.fromhex(color)],
+                1 if color in ("ffbc45", "ffb633") else 0,
+            )
+        ]
+        * len(points)
+    )
 
 
 def export(name):
@@ -95,11 +103,11 @@ def path(x):
     return 0 if x < 4 else 6 * sin((x - 4) * 0.095) ** 2
 
 
-wood = "704432"
+wood = "663728"
 # Stepped banks leave a channel under the deck.
 for x in [-39, 31]:
-    block(x, 0, -1, 64, 130, 2, "6caa32")
-block(-4, 0, -1.5, 6, 130, 2, "1596b9")
+    block(x, 0, -1, 64, 130, 2, "78a543")
+block(-4, 0, -1.5, 6, 130, 2, "138896")
 for i in range(22):
     block(
         -7.15 + i * 0.30,
@@ -134,7 +142,7 @@ for x, y in [(17, -5), (30, 13), (-36, 6)]:
             ],
             "c77e42",
         )
-        block(x, y + s * 1.75, 4.15, 7, 4.48, 0.26, "bb4928", -s * 0.644)
+        block(x, y + s * 1.75, 4.15, 7, 4.48, 0.26, "b7381b", -s * 0.644)
         for j in [-2.85, -0.85, 0.85, 2.85]:
             block(x + s * 3, y + j, 1.63, 0.24, 0.19, 3.26, wood)
         block(x + s * 3, y, 1.15, 0.14, 1.45, 2.3, wood)
@@ -160,75 +168,194 @@ for i in range(640):
     h = r(4, 12)
     taper(x, y, -0.1, h * 0.036, h * 0.018, h * 0.66, wood)
     trees.append((x, y, h))
-for i in range(42):
-    a = i * 2 * pi / 42
-    x, y = 84 * cos(a), 84 * sin(a)
-    h = r(11, 24)
-    taper(x, y, -4, 31, 8, h * 0.78, pick(["758aa1", "617c92", "8398a6"]), 8, 0.26)
-    taper(x, y, h * 0.78 - 4, 8.4, 0.55, h * 0.28, "e5eff4", 8, 0.12)
+# Broken snow lines follow the same ridges as the rock below.
+for i in range(32):
+    a = i * 2 * pi / 32
+    x, y = 91 * cos(a), 91 * sin(a)
+    height = r(13, 29)
+    peak = (x + r(-7, 7), y + r(-7, 7), height)
+    foot = []
+    snow = []
+    for j in range(11):
+        b = j * 2 * pi / 11
+        p = (x + r(21, 36) * cos(b), y + r(21, 36) * sin(b), -4)
+        foot.append(p)
+        fraction = r(0.48, 0.82)
+        snow.append(tuple(v + (w - v) * fraction for v, w in zip(p, peak)))
+    for j in range(11):
+        face(
+            [foot[j - 1], foot[j], snow[j], snow[j - 1]],
+            pick(["647b93", "70819b", "768ca2"]),
+        )
+        face([snow[j - 1], snow[j], peak], "f4f5ff")
+# Tall bridge lights mark both approaches.
+for x in [-7, -1]:
+    for s in [-1, 1]:
+        y = s * 2.65
+        block(x, y, 1.65, 0.18, 0.18, 1.0, wood)
+        block(x, y, 2.14, 0.44, 0.44, 0.09, "453037")
+        block(x, y, 2.42, 0.32, 0.32, 0.51, "ffbc45")
+        for i in [-0.16, 0.16]:
+            for j in [-0.16, 0.16]:
+                block(x + i, y + j, 2.42, 0.042, 0.042, 0.52, "493331")
+        taper(x, y, 2.68, 0.42, 0.08, 0.27, "374455", 6)
+        taper(x, y, 2.95, 0.075, 0.03, 0.16, "dfa342")
+# Frame the entrance with a pair of old firs.
+for x, y, h in [(-17, 5.6, 13), (-15, -5.9, 12), (-11, 6.3, 8), (-10, -8, 9)]:
+    taper(x, y, -0.1, 0.41, 0.14, h * 0.7, wood)
+    trees.append((x, y, h))
+# A mill above the hairpin gives the rider a bearing from either bank.
+state = random.getstate()
+taper(22, 0.6, 0, 2.5, 1.54, 8.6, "f1d89c", 12, 0.02)
+for z, w in [(0, 2.57), (5.6, 2.12), (8.5, 1.89)]:
+    taper(22, 0.6, z, w, w, 0.26, wood, 12, 0)
+taper(22, 0.6, 8.74, 2.1, 0.15, 2.35, "a12e1c", 12, 0.03)
+block(19.76, 0.6, 1.2, 0.6, 1.48, 2.4, wood)
+block(19.6, 0.6, 7.65, 2.5, 0.48, 0.48, wood)
+for j in range(4):
+    angle = 0.62 + j * pi / 2
+
+    def sail(radius, offset, length, width, depth, color):
+        y = 0.6 + radius * cos(angle) - offset * sin(angle)
+        z = 7.65 + radius * sin(angle) + offset * cos(angle)
+        block(depth, y, z, 0.12, length, width, color, angle)
+
+    sail(2.52, 0, 5.04, 0.17, 18.35, wood)
+    sail(3.18, 0.57, 3.52, 0.93, 18.42, "ffe5ac")
+    sail(4.75, 0.57, 0.29, 0.93, 18.32, "c44626")
+    for radius in [1.45, 2.3, 3.15, 4, 4.92]:
+        sail(radius, 0.56, 0.064, 1.08, 18.28, "9e612b")
+random.setstate(state)
 export("Valley")
+
+
+def crown(x, y, z, w, h, color):
+    # Alternate tips and recesses in each whorl. Dark undersides catch the low sun.
+    rim = []
+    for i in range(16):
+        a = pi * i / 8 + r(-0.065, 0.065)
+        rad = w * (r(0.86, 1.12) if i % 2 else r(0.53, 0.72))
+        rim.append(
+            (
+                x + rad * cos(a),
+                y + rad * sin(a),
+                z + h * (r(-0.08, 0.07) if i % 2 else r(0.1, 0.21)),
+            )
+        )
+    tip = (x + w * 0.08, y - w * 0.06, z + h)
+    for i in range(16):
+        face([rim[i - 1], rim[i], tip], color)
+        face([rim[i], rim[i - 1], (x, y, z + 0.13 * h)], "163e38")
+
+
+def clump(x, y, z, w, h, c):
+    taper(x, y, z, w * 0.65, w, h * 0.54, c, 7, 0.18)
+    taper(x, y, z + h * 0.5, w, w * 0.36, h * 0.5, c, 7, 0.16)
+
+
 for x, y, h in trees:
+    if (x in [-11, -10]) or (abs(y) > 10 and r(0, 1) < 0.09):
+        for j in range(8):
+            a = j * 2.4
+            clump(
+                x + h * 0.14 * cos(a),
+                y + h * 0.14 * sin(a),
+                h * (0.36 + j * 0.05),
+                h * 0.17,
+                h * 0.28,
+                pick(["e99424", "e77718", "f8be32", "f3ab22"]),
+            )
+        continue
     palette = pick(
         [
-            ["175449", "21705a", "368858"],
-            ["245942", "448248", "6a9e49"],
-            ["184747", "25645b", "328172"],
+            ["144b43", "196052", "237960", "388e68"],
+            ["204f38", "2a623b", "417e46", "6b9845"],
+            ["163b3e", "194d4a", "27665d", "328272"],
         ]
     )
     for j, c in enumerate(palette):
-        taper(
-            x,
-            y,
-            h * (0.2 + j * 0.19),
-            h * (0.216 - 0.041 * j),
-            0.035,
-            h * 0.43,
-            c,
-            8,
-            0.15,
-        )
+        crown(x, y, h * (0.25 + j * 0.145), h * (0.215 - 0.032 * j), h * 0.355, c)
+
+
+# Worn wheel tracks with an irregular grassy shoulder.
+def edge(t, i):
+    widths = [-2.25, -1.85, -1.28, -0.71, 0.71, 1.28, 1.85, 2.25]
+    return (
+        t,
+        path(t) + widths[i] + (0.22 if i in (0, 7) else 0.085) * sin(3 * t + i),
+        0.014,
+    )
+
+
 for x in range(-65, 60):
     if -7 <= x < -1:
         continue
-
-    def edge(t, s):
-        return (t, path(t) + s * (2.05 + 0.17 * sin(t * 4 + s)), 0.012)
-
-    face([edge(x, -1), edge(x + 1, -1), edge(x + 1, 1), edge(x, 1)], "dea957")
-for i in range(2600):
-    x = r(-37, 40)
-    y = path(x) + pick([-1, 1]) * r(2.23, 15)
-    if -7 < x < -1:
+    for i, c in enumerate(
+        ["a59f47", "c79751", "e8b775", "dba960", "e8b775", "c79751", "a59f47"]
+    ):
+        face([edge(x, i), edge(x + 1, i), edge(x + 1, i + 1), edge(x, i + 1)], c)
+for i in range(950):
+    x = r(-32, 38)
+    if -7.2 < x < -0.9:
         continue
-    if i % 8 == 0:
-        w = r(0.08, 0.54)
-        taper(
-            x,
-            y,
-            -0.04,
-            w,
-            w * 0.62,
-            w * 0.84,
-            pick(["788080", "98958a", "a5ac96"]),
-            6,
-            0.28,
-        )
-    else:
-        h = r(0.10, 0.34)
-        for j in range(3):
-            taper(
-                x + j * 0.095,
-                y,
-                0,
-                0.074,
-                0.009,
-                h * r(0.6, 1.2),
-                pick(["609539", "c1d64a", "81ad35"]),
-                4,
+    y = path(x) + r(-2, 2)
+    w = r(0.016, 0.073)
+    taper(
+        x,
+        y,
+        0.015,
+        w,
+        w * 0.6,
+        r(0.005, 0.022),
+        pick(["bc8748", "f2c688", "d59a50"]),
+        5,
+    )
+
+# Swathes of wildflowers leave the centre of the trail open.
+for i in range(490):
+    x = r(-33, 39)
+    s = pick([-1, 1])
+    y = path(x) + s * r(2.9, 11)
+    if -8 < x < 0:
+        continue
+    flower = pick(["ffc42c", "ffd447", "fcf3ce", "ae78ee", "ff6941"])
+    for j in range(11):
+        a, b = x + r(-0.75, 0.75), y + r(-0.59, 0.59)
+        h = r(0.13, 0.45)
+        for k in range(3):
+            dx = r(-0.14, 0.14)
+            face(
+                [
+                    (a - 0.065, b + 0.04 * k, 0),
+                    (a + 0.065, b + 0.04 * k, 0),
+                    (a + dx, b + 0.15, h),
+                ],
+                pick(["50852b", "95b52f", "bbc534"]),
             )
-        if i % 4 == 0:
-            taper(x, y, h, 0.088, 0.045, 0.085, pick(["ffcb32", "fff6cf", "bc86ed"]), 5)
-for i in range(260):
-    block(r(-6.9, -1.1), r(-35, 35), -0.484, 0.07, r(0.22, 1.6), 0.01, "9ae6db")
+            face([(a, b - 0.07, 0), (a + dx, b + 0.15, h), (a, b + 0.07, 0)], "86aa38")
+        if j % 3 == 0:
+            taper(a + dx, b + 0.15, h - 0.05, 0.035, 0.091, 0.078, flower, 5)
+            taper(a + dx, b + 0.15, h + 0.028, 0.09, 0.028, 0.047, flower, 5)
+    if i % 4 == 0:
+        w = r(0.19, 0.65)
+        clump(x, y, -0.08, w, w * 0.83, pick(["787779", "92918a", "767d76"]))
+for s in [-1, 1]:
+    for j in range(180):
+        y = r(-45, 45)
+        if abs(y) < 3.2:
+            continue
+        x = -4 + s * r(2.42, 3.25)
+        w = r(0.26, 0.91)
+        clump(x, y, -0.58, w, w * 1.18, pick(["647679", "879193", "6c767a"]))
+for i in range(350):
+    block(
+        r(-6.7, -1.3),
+        r(-35, 35),
+        -0.484,
+        r(0.03, 0.12),
+        r(0.22, 1.6),
+        0.01,
+        pick(["77d5cd", "48bdc1", "e0f6e4"]),
+    )
 export("Grove")
 bpy.ops.wm.save_as_mainfile(filepath=str(out / "PineValley.blend"))
