@@ -2,11 +2,29 @@
 
 An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The current milestone is an animated horse in Blender. The Unreal project is a starter project. It does not yet contain the horse, a playable level, or gameplay controls.
 
+## Low-poly Aster
+
+Open [Aster-Diorama.blend](Art/Aster-Diorama.blend) in Blender 5.2 and press Space, or [watch the preview](Media/Aster-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.
+
+| Action | Frames | Frames per cycle |
+| --- | --- | --- |
+| Walk | 1–90 | 30 |
+| Trot | 91–170 | 20 |
+| Canter | 171–260 | 18 |
+| Gallop | 261–350 | 15 |
+| Jump | 351–385 | 35 |
+
+The active camera shows the stride from the side. Select **Trail camera** in the Outliner and press Ctrl+Numpad 0 for the chase view. Both cameras follow the forward travel object.
+
+With the Python dependencies below installed, run `./Tools/diorama.sh` to regenerate the low-poly scene from the packed reference and check the animation. This replaces `Art/Aster-Diorama.blend`.
+
+## Original Aster reference
+
 ![Aster in the studio](Media/Aster-Rigged.png)
 
 [Watch the walk, trot, and gallop preview](Media/Aster-Gaits.mp4)
 
-## Explore the animation
+### Explore the original animation
 
 Open [Aster-Gaits.blend](Art/Aster-Gaits.blend) in Blender 5.2 LTS and press Space in the viewport. The scene contains a 36-bone rig and three repeating actions at 30 fps. The camera follows the horse as it moves forward.
 
