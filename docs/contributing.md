@@ -6,7 +6,7 @@ Use these instructions when a player asks to play, build, catch up or find inspi
 
 1. Fetch `origin/main`. Keep unfinished work intact. Fast-forward a clean local main when possible. For a dirty, divergent or feature checkout, play from a separate clean checkout of the requested revision. Never discard someone's work to start a session.
 2. Confirm the host and client use compatible builds. If the host is behind, use its revision for this visit or offer a local session. Keep an ongoing gathering running.
-3. Follow [Run local multiplayer](../README.md#run-local-multiplayer). Build on first use and after changes to the engine, project settings or source. Join the configured host. With no host, start a loopback server and join it locally. Confirm the client entered the map. On failure report the failed step and log location.
+3. Follow [Run local multiplayer](../README.md#run-local-multiplayer). Build on first use and after changes to the engine, project settings or source. Join the configured host. When the host shares a ride code and `.env.eos` is set up, start `./Tools/TrailMenu/play.sh` and [join by code](../README.md#play-online) first. With no host, start a loopback server and join it locally. Confirm the client entered the map. On failure report the failed step and log location.
 4. Leave the player in the game. Save briefings, suggestions and spoilers for when they ask.
 
 ## What's new?

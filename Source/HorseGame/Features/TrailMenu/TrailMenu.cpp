@@ -9,6 +9,7 @@
 #include "Engine/World.h"
 #include "Features/HorseStyles/HorseStyles.h"
 #include "Features/HorseStyles/RebirthOffice.h"
+#include "Features/OnlinePlay/OnlinePlay.h"
 #include "Fonts/CompositeFont.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameStateBase.h"
@@ -30,6 +31,7 @@ enum class EPage
     Title,
     Session,
     Join,
+    Host,
     Friends,
     Settings,
     Controls
@@ -38,8 +40,11 @@ const FLinearColor Lime(.63f, 1.f, .003f);
 constexpr float Start = 314, Step = 88, Width = 425;
 const TCHAR *Map = TEXT("/Game/Features/PineValley/PineTrail");
 
+// A friend's ride code, or a trusted server's IPv4 address with an optional port.
 bool ValidAddress(const FString &Address)
 {
+    if (OnlinePlay::IsCode(Address))
+        return true;
     FString Host = Address, Port;
     if (Address.Contains(TEXT(":")))
     {
@@ -62,6 +67,11 @@ bool ValidAddress(const FString &Address)
         if (!FChar::IsDigit(C))
             return false;
     return true;
+}
+UOnlinePlaySubsystem *Online(const APlayerController *PC)
+{
+    const UGameInstance *Game = PC ? PC->GetGameInstance() : nullptr;
+    return Game ? Game->GetSubsystem<UOnlinePlaySubsystem>() : nullptr;
 }
 } // namespace TrailMenu
 
@@ -86,11 +96,23 @@ class STrailMenu final : public SLeafWidget
                                                     FPaths::ProjectContentDir() / TEXT("Features/TrailMenu/Anton.ttf"),
                                                     EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
         Show(Root);
+        if (auto *Online = TrailMenu::Online(PC))
+        {
+            // A ride that failed or ended brings the player back here with the reason.
+            if (Title && Online->GetStatus() == OnlinePlay::EStatus::Failed)
+                Show(Online->IsHostAttempt() ? EPage::Host : EPage::Join);
+            // A host arrives on the trail with the code to share.
+            else if (!Title && Online->IsHosting())
+                Show(EPage::Host);
+        }
     }
     void ConnectionFailed()
     {
         Show(EPage::Join);
-        Message = TEXT("COULD NOT JOIN. CHECK ADDRESS AND SERVER.");
+        // A code join shows its own status; an IP join gets the address hint.
+        auto *Online = TrailMenu::Online(Player.Get());
+        if (!Online || Online->GetStatus() == OnlinePlay::EStatus::Idle)
+            Message = TEXT("COULD NOT JOIN. CHECK ADDRESS AND SERVER.");
     }
     bool SupportsKeyboardFocus() const override
     {
@@ -116,13 +138,19 @@ class STrailMenu final : public SLeafWidget
         switch (Page)
         {
         case EPage::Title:
-            Rows = {TEXT("PLAY"), TEXT("JOIN FRIENDS"), TEXT("SETTINGS"), TEXT("QUIT")};
+            Rows = {TEXT("PLAY"), TEXT("HOST"), TEXT("JOIN FRIENDS"), TEXT("SETTINGS"), TEXT("QUIT")};
             break;
         case EPage::Session:
             Rows = {TEXT("RESUME"), TEXT("FRIENDS"), TEXT("SETTINGS"), TEXT("CONTROLS"), TEXT("LEAVE GAME")};
             break;
         case EPage::Join:
             Rows = {TEXT(""), TEXT("CONNECT"), TEXT("BACK")};
+            break;
+        case EPage::Host:
+            if (Hosting())
+                Rows = {TEXT("RIDE"), TEXT("LEAVE")};
+            else
+                Rows = {TEXT("BACK")};
             break;
         case EPage::Friends:
         case EPage::Controls:
@@ -133,11 +161,21 @@ class STrailMenu final : public SLeafWidget
             break;
         }
         if ((Page == EPage::Title || Page == EPage::Session) && Feature.IsValid() && Feature->CanReincarnate())
-            Rows.Insert(FString(TEXT("REINCARNATE")), 2);
+            Rows.Insert(FString(TEXT("REINCARNATE")), Rows.IndexOfByKey(FString(TEXT("SETTINGS"))));
         Invalidate(EInvalidateWidgetReason::Paint);
+    }
+    // An online host with a code to share, as opposed to one still signing in.
+    bool Hosting() const
+    {
+        const auto *Online = TrailMenu::Online(Player.Get());
+        return Online && Online->IsHosting();
     }
     void Back()
     {
+        // Backing out of the title's host page abandons a ride that is still opening.
+        if (Page == EPage::Host && IsTitle())
+            if (auto *Online = TrailMenu::Online(Player.Get()))
+                Online->Leave();
         if (Page != Root)
             Show(Root);
         else if (!IsTitle())
@@ -160,10 +198,20 @@ class STrailMenu final : public SLeafWidget
                 });
             else if (Row == TEXT("RESUME"))
                 Feature->Ride();
+            else if (Row == TEXT("HOST"))
+                // A first-time rider fills in the Rebirth Office before friends arrive.
+                Feature->FirstLook([Weak = TWeakPtr<STrailMenu>(SharedThis(this))]() {
+                    if (const TSharedPtr<STrailMenu> Self = Weak.Pin(); Self && Self->Player.IsValid())
+                    {
+                        Self->Show(EPage::Host);
+                        if (auto *Online = TrailMenu::Online(Self->Player.Get()))
+                            Online->Host();
+                    }
+                });
             else if (Row == TEXT("JOIN FRIENDS"))
                 Show(EPage::Join);
             else if (Row == TEXT("FRIENDS"))
-                Show(EPage::Friends);
+                Show(Hosting() ? EPage::Host : EPage::Friends);
             else if (Row == TEXT("REINCARNATE"))
                 Feature->Reincarnate(IsTitle());
             else if (Row == TEXT("SETTINGS"))
@@ -173,9 +221,17 @@ class STrailMenu final : public SLeafWidget
             else if (Row == TEXT("QUIT"))
                 UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false);
             else if (Row == TEXT("LEAVE GAME"))
-                UGameplayStatics::OpenLevel(Player.Get(), FName(TrailMenu::Map));
+                LeaveGame();
             break;
         }
+        case EPage::Host:
+            if (Rows[Selected] == TEXT("RIDE"))
+                Feature->Ride();
+            else if (Rows[Selected] == TEXT("LEAVE"))
+                LeaveGame();
+            else
+                Back();
+            break;
         case EPage::Settings:
             if (Selected == 2)
             {
@@ -202,14 +258,23 @@ class STrailMenu final : public SLeafWidget
             if (Selected == 2)
                 Back();
             else if (!TrailMenu::ValidAddress(Address))
-                Message = TEXT("ENTER AN IPV4 ADDRESS AND OPTIONAL PORT");
+                Message = TEXT("ENTER A 6-CHARACTER RIDE CODE OR AN IPV4 ADDRESS");
             else
             {
                 // A first-time rider fills in the Rebirth Office before meeting friends.
                 Feature->FirstLook([Weak = TWeakPtr<STrailMenu>(SharedThis(this))]() {
                     if (const TSharedPtr<STrailMenu> Self = Weak.Pin(); Self && Self->Player.IsValid())
                     {
-                        Self->Message = TEXT("CONNECTING...");
+                        auto *Online = TrailMenu::Online(Self->Player.Get());
+                        if (OnlinePlay::IsCode(Self->Address) && Online)
+                        {
+                            Self->Message.Empty();
+                            Online->Join(Self->Address);
+                            return;
+                        }
+                        if (Online)
+                            Online->Leave();
+                        Self->Message = TEXT("CONNECTING…");
                         Self->Player->ClientTravel(Self->Address, TRAVEL_Absolute);
                     }
                 });
@@ -239,17 +304,24 @@ class STrailMenu final : public SLeafWidget
             {
                 FString Paste;
                 FPlatformApplicationMisc::ClipboardPaste(Paste);
-                Address = Paste.TrimStartAndEnd().Left(21);
+                Paste.TrimStartAndEndInline();
+                Address = (OnlinePlay::IsCode(OnlinePlay::NormalizeCode(Paste)) ? OnlinePlay::NormalizeCode(Paste)
+                                                                                 : Paste.ToUpper())
+                              .Left(21);
             }
         }
         return FReply::Handled();
     }
     FReply OnKeyChar(const FGeometry &, const FCharacterEvent &Event) override
     {
-        TCHAR C = Event.GetCharacter();
-        if (Page == EPage::Join && Selected == 0 && Address.Len() < 21 && (FChar::IsDigit(C) || C == '.' || C == ':'))
+        // Digits, dots and a colon for an address; letters for a ride code, shown as typed capitals.
+        const TCHAR C = FChar::ToUpper(Event.GetCharacter());
+        if (Page == EPage::Join && Selected == 0 && Address.Len() < 21 &&
+            (FChar::IsDigit(C) || (C >= 'A' && C <= 'Z') || C == '.' || C == ':'))
         {
             Message.Empty();
+            if (auto *Online = TrailMenu::Online(Player.Get()); Online && !Online->IsBusy())
+                Online->Leave();
             Address.AppendChar(C);
         }
         return FReply::Handled();
@@ -262,10 +334,15 @@ class STrailMenu final : public SLeafWidget
     {
         if (Page == EPage::Controls || Page == EPage::Friends)
             return 705;
+        if (Page == EPage::Host)
+            return 490;
         // Six session rows need the room under the heading.
         if (Page == EPage::Session && Rows.Num() > 5)
             return 250;
-        return Page == EPage::Title ? 345 : TrailMenu::Start;
+        // Six title rows (with Reincarnate) start higher to stay clear of the bottom edge.
+        if (Page == EPage::Title)
+            return Rows.Num() > 5 ? 330 : 345;
+        return TrailMenu::Start;
     }
     int Hit(const FGeometry &G, const FPointerEvent &E) const
     {
@@ -297,6 +374,12 @@ class STrailMenu final : public SLeafWidget
                   const FWidgetStyle &, bool) const override;
 
   private:
+    void LeaveGame()
+    {
+        if (auto *Online = TrailMenu::Online(Player.Get()))
+            Online->Leave();
+        UGameplayStatics::OpenLevel(Player.Get(), FName(TrailMenu::Map));
+    }
     TWeakObjectPtr<UTrailMenuFeature> Feature;
     TWeakObjectPtr<APlayerController> Player;
     TSharedPtr<FStandaloneCompositeFont> Font;
@@ -349,6 +432,8 @@ int32 STrailMenu::OnPaint(const FPaintArgs &, const FGeometry &G, const FSlateRe
         FString Heading = Player->GetWorld()->GetMapName() == TEXT("PineTrail") ? TEXT("PINE VALLEY") : TEXT("ARENA");
         if (Page == EPage::Join)
             Heading = TEXT("JOIN FRIENDS");
+        if (Page == EPage::Host)
+            Heading = IsTitle() ? TEXT("HOST A RIDE") : TEXT("YOUR RIDE");
         if (Page == EPage::Controls)
             Heading = TEXT("CONTROLS");
         if (Page == EPage::Friends)
@@ -358,10 +443,32 @@ int32 STrailMenu::OnPaint(const FPaintArgs &, const FGeometry &G, const FSlateRe
         Label(54, 105, 53, Heading);
         Label(55, 816, 20, TEXT("[ ESC ]    BACK"));
     }
+    const UOnlinePlaySubsystem *Online = TrailMenu::Online(Player.Get());
+    const FString OnlineStatus = Online ? Online->StatusText() : FString();
     if (Page == EPage::Join)
     {
-        Label(57, 257, 21, TEXT("SERVER ADDRESS     e.g. 127.0.0.1:7777"));
-        Label(57, 603, 19, Message, Lime);
+        Label(57, 257, 21, TEXT("RIDE CODE OR ADDRESS     e.g. H7K3QX"));
+        Label(57, 603, 19, Message.IsEmpty() ? OnlineStatus : Message, Lime);
+    }
+    if (Page == EPage::Host)
+    {
+        const bool bCode = Online && Online->IsHosting() && !Online->GetCode().IsEmpty();
+        Label(57, 222, 21, TEXT("RIDE CODE"));
+        // Grey placeholders hold the code's place while the ride opens.
+        Label(53, 232, 96, bCode ? OnlinePlay::SpacedCode(Online->GetCode()) : TEXT("--- ---"),
+              bCode ? FLinearColor::White : FLinearColor(.16f, .18f, .17f));
+        if (bCode)
+        {
+            const int32 Friends = Online->FriendCount();
+            Label(57, 392, 23,
+                  Friends == 0   ? FString(TEXT("WAITING FOR FRIENDS"))
+                  : Friends == 1 ? FString(TEXT("1 FRIEND JOINED"))
+                                 : FString::Printf(TEXT("%d FRIENDS JOINED"), Friends));
+            Label(57, 432, 19, TEXT("FRIENDS TYPE IT UNDER JOIN FRIENDS"), FLinearColor(.72f, .76f, .73f));
+        }
+        Label(57, 690, 19, OnlineStatus, Lime);
+        if (Online && Online->GetFailure() == OnlinePlay::EFailure::NotSetUp)
+            Label(57, 722, 19, TEXT("ADD .ENV.EOS AND RESTART. SEE THE README."), FLinearColor(.72f, .76f, .73f));
     }
     if (Page == EPage::Controls)
     {
@@ -406,7 +513,7 @@ int32 STrailMenu::OnPaint(const FPaintArgs &, const FGeometry &G, const FSlateRe
                 for (int J = 0; J < 24; ++J)
                     Box(48 + Width - 65 + J, Y + 22 + J * .66f, 1, 32 - J * 1.32f, FLinearColor::Black);
         }
-        Label(75, Y + 9, Page == EPage::Join || Page == EPage::Settings ? 23 : 32, Text,
+        Label(75, Y + 9, Page == EPage::Join || Page == EPage::Settings || Page == EPage::Host ? 23 : 32, Text,
               I == Selected ? FLinearColor::Black : FLinearColor::White);
     }
     return Layer + 2;
@@ -449,10 +556,59 @@ void UTrailMenuFeature::Attach()
             Review,
             FTimerDelegate::CreateWeakLambda(
                 this,
-                [this, Step = 0]() mutable
+                [this, Step = -8]() mutable
                 {
+                    auto *Online = Player.IsValid() ? TrailMenu::Online(Player.Get()) : nullptr;
                     switch (Step++)
                     {
+                    // Online pages first, from the title: hosting without EOS set up, a code join
+                    // without EOS set up and a previewed ride with two friends.
+                    case -8:
+                        if (Menu && Online)
+                        {
+                            Menu->Show(TrailMenu::EPage::Host);
+                            Online->Host();
+                        }
+                        break;
+                    case -7:
+                        FScreenshotRequest::RequestScreenshot(TEXT("TrailHostNotSetUp"), true, true);
+                        break;
+                    case -6:
+                        if (Menu)
+                        {
+                            Menu->Back();
+                            Menu->Show(TrailMenu::EPage::Join);
+                            for (TCHAR C : FString(TEXT("h7k3qx")))
+                                FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C, FModifierKeysState(), 0, false));
+                            FKeyEvent Enter(EKeys::Enter, FModifierKeysState(), 0, false, 0, 0);
+                            FSlateApplication::Get().ProcessKeyDownEvent(Enter);
+                            FSlateApplication::Get().ProcessKeyUpEvent(Enter);
+                        }
+                        break;
+                    case -5:
+                        FScreenshotRequest::RequestScreenshot(TEXT("TrailJoinCode"), true, true);
+                        break;
+                    case -4:
+                        if (Menu && Online)
+                        {
+                            Menu->Back();
+                            Online->PreviewHosting(TEXT("H7K3QX"), 3);
+                            Menu->Show(TrailMenu::EPage::Host);
+                        }
+                        break;
+                    case -3:
+                        FScreenshotRequest::RequestScreenshot(TEXT("TrailHostCode"), true, true);
+                        break;
+                    case -2:
+                        if (Menu && Online)
+                        {
+                            Online->Leave();
+                            Menu->Show(TrailMenu::EPage::Title);
+                        }
+                        break;
+                    case -1:
+                        FScreenshotRequest::RequestScreenshot(TEXT("TrailTitle"), true, true);
+                        break;
                     case 0:
                         if (!Menu)
                             Open();
@@ -527,6 +683,9 @@ void UTrailMenuFeature::Attach()
         PC->SetViewTarget(Camera);
         Open();
     }
+    // An online host arrives on its listen server with the code to share.
+    if (auto *Online = TrailMenu::Online(PC); Online && Online->IsHosting() && GetWorld()->GetNetMode() == NM_ListenServer)
+        Open();
 #if !UE_BUILD_SHIPPING
     if (FParse::Param(FCommandLine::Get(), TEXT("TrailMenuJoinProbe")))
         RunJoinProbe();
@@ -653,6 +812,8 @@ void UTrailMenuFeature::RunJoinProbe()
                 }
                 if (Stage == 0 && Menu && Menu->IsTitle())
                 {
+                    // PLAY, HOST, JOIN FRIENDS.
+                    Key(EKeys::Down);
                     Key(EKeys::Down);
                     Key(EKeys::Enter);
                     Key(EKeys::Enter); // reject the empty address
@@ -695,10 +856,10 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrailAddressTest, "HorseGame.TrailMenu.Address
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FTrailAddressTest::RunTest(const FString &)
 {
-    for (const TCHAR *Value : {TEXT("127.0.0.1"), TEXT("192.168.1.4:7777")})
+    for (const TCHAR *Value : {TEXT("127.0.0.1"), TEXT("192.168.1.4:7777"), TEXT("H7K3QX"), TEXT("ABCDEF")})
         TestTrue(Value, TrailMenu::ValidAddress(Value));
     for (const TCHAR *Value : {TEXT(""), TEXT("1..2.3"), TEXT("256.0.0.1"), TEXT("127.0.0.1:0"), TEXT("127.0.0.1:65536"),
-                               TEXT("127.0.0.1?listen")})
+                               TEXT("127.0.0.1?listen"), TEXT("H7K3Q"), TEXT("H7K3QXA"), TEXT("H0K3QX"), TEXT("EOS:H7K3QX")})
         TestFalse(Value, TrailMenu::ValidAddress(Value));
     return true;
 }

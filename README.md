@@ -25,6 +25,18 @@ After building, run `./Tools/test-server.sh` for an isolated loopback test on UD
 
 To build a gameplay slice in parallel with friends, see [Build a slice](docs/slices.md). It covers feature folders, the shared rail fixture and per-slice tests such as `./Tools/test-server.sh RailFixture RailJumpProbe`.
 
+## Play online
+
+One friend hosts and gets a six-character ride code. Up to three friends type it in and ride along. Epic Online Services (EOS) connects the players directly where it can and through Epic's relay otherwise, so nobody forwards a port. Joining by IP above keeps working.
+
+1. **Set up once.** Copy `.env.eos.example` to `.env.eos` and fill in the product's IDs and its Peer2Peer client from the Epic Developer Portal. Git ignores `.env.eos`. Keep the values out of chat and commits.
+2. **Host.** Run `./Tools/TrailMenu/play.sh` and choose **Host**. You keep riding on the trail. Escape, then **Friends**, shows the code again and how many friends joined. **Leave** closes the ride and the code stops working.
+3. **Join.** Run `./Tools/TrailMenu/play.sh`, choose **Join Friends**, type the code and press Enter. The menu shows `SIGNING IN…`, `FINDING RIDE…` and `CONNECTING…`, or a reason such as `NO RIDE WITH THAT CODE`.
+
+Without `.env.eos`, Host and a code join show `ONLINE PLAY NOT SET UP`. The first sign-in creates an anonymous EOS device ID on the machine, so no Epic account is needed. `./Tools/server.sh host` starts a rendered listen server that friends join by IP, and `./Tools/server.sh join` passes the EOS keys too.
+
+Run `./Tools/test-unit.sh HorseGame.OnlinePlay` for codes, travel addresses and messages, and `./Tools/test-server.sh --listen OnlinePlay ListenHostProbe` to check that a listen host and a client see each other gallop and jump. The probe runs over IP. A signed-in EOS ride needs two machines and is a manual check.
+
 ## Editor Hot Reload
 
 With this project open in Unreal Editor, run `./Tools/server.sh reload` after a C++ implementation change. Look for **Reload/Re-instancing Complete** in the editor log. Restart Play In Editor to recreate characters after setup changes. The usual `build` command lets Unreal detect a running editor. For reflected type changes or standalone testing, close the project, run `./Tools/server.sh build-cold`, then restart the server and clients. Standalone sessions do not receive editor patches.

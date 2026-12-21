@@ -1,6 +1,6 @@
 # Trail menu
 
-After the normal cold build, run `./Tools/TrailMenu/play.sh` from the repository root. Play starts a solo ride. Join Friends accepts a trusted server's IPv4 address, optionally followed by a port such as `127.0.0.1:7777`. Type or paste an address, use Backspace to correct it or Delete to clear it, then press Enter. Existing direct client launches skip the title.
+After the normal cold build, run `./Tools/TrailMenu/play.sh` from the repository root. Play starts a solo ride. Host opens an [online ride](../../README.md#play-online) and shows its six-character code. Join Friends accepts that code, such as `H7K3QX`, or a trusted server's IPv4 address, optionally followed by a port such as `127.0.0.1:7777`. Letters appear as capitals. Type or paste a code or address, use Backspace to correct it or Delete to clear it, then press Enter. Existing direct client launches skip the title.
 
 Use the mouse or Up, Down and Enter. Escape opens the session menu, returns from a submenu or resumes riding. The simulation continues. Friends lists riders in the session. Settings changes local shadow quality and VSync. Leave Game returns to the title.
 
@@ -8,7 +8,7 @@ With the HorseStyles feature enabled, the first Play or Connect on a machine ope
 
 ## Verification
 
-Run `./Tools/test-unit.sh HorseGame.TrailMenu` for address validation. Run `./Tools/TrailMenu/play.sh -TrailMenuReview` to capture the title, session, controls and settings screens and, with HorseStyles, the Rebirth Office before and after a surprise, then exit. Inspect the captures under Saved/Screenshots.
+Run `./Tools/test-unit.sh HorseGame.TrailMenu` for code and address validation. Run `./Tools/TrailMenu/play.sh -TrailMenuReview -RenderOffscreen -ResX=1600 -ResY=900` to capture the title, the online pages (Host without EOS set up, a code join and a previewed ride with a code), session, controls and settings screens and, with HorseStyles, the Rebirth Office before and after a surprise, then exit. Inspect the captures under Saved/Screenshots.
 
 To check keyboard input and travel, start a fresh loopback server in one terminal and run the probe from another.
 
