@@ -14,8 +14,11 @@ public:
     {
         Super::SetMoveFor(Character, Delta, Accel, Data);
         const auto* Horse = CastChecked<AHorseRunner>(Character);
-        const int8 Turn = CastChecked<URidingMovement>(Horse->GetCharacterMovement())->Steering;
-        Inputs = (uint8(Horse->Gait) << 4) | (Turn < 0 ? FLAG_Custom_2 : Turn > 0 ? FLAG_Custom_3 : 0);
+        const auto* Move = CastChecked<URidingMovement>(Horse->GetCharacterMovement());
+        const int8 Turn = Move->Steering;
+        // Left + right is otherwise impossible. Use it for independent facing.
+        Inputs = (uint8(Horse->Gait) << 4) | (Move->FaceController ? FLAG_Custom_2 | FLAG_Custom_3 :
+                 Turn < 0 ? FLAG_Custom_2 : Turn > 0 ? FLAG_Custom_3 : 0);
     }
     virtual uint8 GetCompressedFlags() const override { return Super::GetCompressedFlags() | Inputs; }
 };
@@ -43,6 +46,7 @@ FNetworkPredictionData_Client* URidingMovement::GetPredictionData_Client() const
 void URidingMovement::UpdateFromCompressedFlags(uint8 Flags)
 {
     Super::UpdateFromCompressedFlags(Flags);
+    FaceController = (Flags & FSavedMove_Character::FLAG_Custom_2) && (Flags & FSavedMove_Character::FLAG_Custom_3);
     Steering = int8(!!(Flags & FSavedMove_Character::FLAG_Custom_3)) - int8(!!(Flags & FSavedMove_Character::FLAG_Custom_2));
     CastChecked<AHorseRunner>(CharacterOwner)->RequestGait(EHorseGait((Flags >> 4) & 3));
 }
@@ -64,6 +68,9 @@ void URidingMovement::StartNewPhysics(float Delta, int32 Iterations)
     if (Iterations || (!IsMovingOnGround() && !IsFalling()))
         return Super::StartNewPhysics(Delta, Iterations);
 
+    bOrientRotationToMovement = !FaceController;
+    bUseControllerDesiredRotation = FaceController;
+    RotationRate.Yaw = FaceController ? FMath::Lerp(540.f, 245.f, FMath::Min(1.f, float(Velocity.Size2D()) / AHorseRunner::GaitSpeed(EHorseGait::Gallop))) : 270.f;
     const FVector Input = Acceleration;
     const int32 Steps = FMath::Clamp(FMath::CeilToInt(Delta * 240.f - 1.e-4f), 1, 120);
     const float Dt = Delta / Steps;

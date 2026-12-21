@@ -5,7 +5,7 @@ engine="${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine"
 project="$PWD/ReincarnatedAsAHorse.uproject"
 mcp=-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False
 # Epic Online Services credentials for host and join, from the gitignored .env.eos.
-source Tools/eos-env.sh
+if [[ ${1:-run} == host || ${1:-run} == join ]]; then source Tools/eos-env.sh; fi
 case "${1:-run}" in
   build|reload|build-cold)
     flags=()

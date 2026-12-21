@@ -1,4 +1,5 @@
 #include "Features/TrailMenu/TrailMenu.h"
+#include "Foundation/RidingInput.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
@@ -277,6 +278,7 @@ class STrailMenu final : public SLeafWidget
             Add(TEXT("VSYNC"), EKind::Field);
             Add(TEXT("SHADOWS"), EKind::Field);
             Add(TEXT("REDUCED MOTION"), EKind::Field);
+            Add(TEXT("RIDING"), EKind::Field);
             Add(TEXT("BACK"), EKind::Act, true);
             break;
         case EPage::Controls:
@@ -333,6 +335,11 @@ class STrailMenu final : public SLeafWidget
             Horses = TrailMenu::MinHorses +
                      (Horses - TrailMenu::MinHorses + Delta + (TrailMenu::MaxHorses - TrailMenu::MinHorses + 1)) %
                          (TrailMenu::MaxHorses - TrailMenu::MinHorses + 1);
+        else if (Id == TEXT("RIDING"))
+        {
+            GConfig->SetBool(TEXT("Riding"), TEXT("Classic"), !FRidingInput::Classic(), GGameUserSettingsIni);
+            GConfig->Flush(false, GGameUserSettingsIni);
+        }
         else if (Id == TEXT("REDUCED MOTION"))
         {
             GConfig->SetBool(TEXT("Riding"), TEXT("ReducedMotion"), !Riding::ReducedMotion(), GGameUserSettingsIni);
@@ -725,6 +732,8 @@ FString STrailMenu::RowText(const FRow& R) const
         return FString::Printf(TEXT("%d HORSES"), Horses);
     if (R.Id == TEXT("FIELD NAME"))
         return FieldName;
+    if (R.Id == TEXT("RIDING"))
+        return FRidingInput::Classic() ? TEXT("CLASSIC") : TEXT("MOUSE");
     if (R.Id == TEXT("REDUCED MOTION"))
         return Riding::ReducedMotion() ? TEXT("ON") : TEXT("OFF");
     if (auto* Settings = UGameUserSettings::GetGameUserSettings())
@@ -967,9 +976,14 @@ int32 STrailMenu::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
     case EPage::Controls:
     {
         Heading(TEXT("CONTROLS"));
-        TArray<const TCHAR*> Lines = {TEXT("W    MOVE FORWARD"), TEXT("A / D    STEER"), TEXT("S    BRAKE"),
-                                      TEXT("1 / 2    WALK / TROT"), TEXT("3 / 4    CANTER / GALLOP"),
-                                      TEXT("SPACE    JUMP")};
+        TArray<const TCHAR*> Lines;
+        if (FRidingInput::Classic())
+            Lines.Append({TEXT("W    MOVE FORWARD"), TEXT("A / D    STEER"), TEXT("S    BRAKE"),
+                          TEXT("1 / 2    WALK / TROT"), TEXT("3 / 4    CANTER / GALLOP"), TEXT("SPACE    JUMP")});
+        else
+            Lines.Append({TEXT("MOUSE    LOOK AND TURN"), TEXT("W / S    FORWARD / BACK     A / D    STRAFE"),
+                          TEXT("SHIFT    GALLOP     CTRL    WALK"), TEXT("1 - 4    GAIT     SPACE    JUMP"),
+                          TEXT("ALT    FREE LOOK     WHEEL    ZOOM"), TEXT("F5    CHANGE VIEW")});
         if (Feature->InField())
             Lines.Append({TEXT("TAB    HERD"), TEXT("I    INVITE")});
         const float Step = Lines.Num() > 6 ? 54 : 63;
@@ -987,6 +1001,14 @@ int32 STrailMenu::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
         const FSlot& At = Placed[I];
         const bool bOn = I == Selected;
         const FLinearColor Ink = bOn ? FLinearColor::Black : FLinearColor::White;
+        // Herd rows reach past the wash into bright scenery, so each sits on a dark plate in the bar's shape.
+        if (!bOn && R.Kind == EKind::Entry)
+        {
+            const FLinearColor Plate(.001f, .005f, .004f, .72f);
+            Box(48, At.Y, At.W - 25, At.H, Plate);
+            for (int J = 0; J < 25; ++J)
+                Box(48 + At.W - 25 + J, At.Y, 1, At.H * (1 - .34f * (J + 1) / 25), Plate);
+        }
         if (bOn)
         {
             // The lime bar with its cut corner: the right edge drops to two thirds, then cuts back 25.
@@ -1063,7 +1085,7 @@ int32 STrailMenu::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
             if (!(Who.bHost && Who.bYou) && !(Who.bHost && Player->GetNetMode() == NM_ListenServer))
                 Meta += (Meta.IsEmpty() ? TEXT("") : TEXT("      ")) + FString::Printf(TEXT("%d MS"), Who.Ping);
             Label(48 + At.W - 40 - Width(19, Meta), At.Y + Centre(At.H, 19), 19, Meta,
-                  bOn ? FLinearColor::Black : FLinearColor(1, 1, 1, .7f));
+                  bOn ? FLinearColor::Black : FLinearColor(1, 1, 1, .9f));
             break;
         }
         }
