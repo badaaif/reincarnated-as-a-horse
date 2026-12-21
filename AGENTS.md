@@ -38,6 +38,8 @@ Before changing gameplay code, read [Build a slice](docs/slices.md). Keep a slic
 
 ## Art direction
 
+**Use only [Art/References](Art/References/README.md) for repository visual references.** Follow any references the user explicitly supplies. [ValidationCaptures](ValidationCaptures/README.md), `Saved/`, `build/` and previews in documentation show project output. Never use them as art direction, even when a filename says “reference”. Keep new validation captures in `ValidationCaptures/Local/`.
+
 Read [Art Direction](.agents/skills/art-direction/SKILL.md) before designing, implementing or reviewing **anything players see**, including procedural output, camera changes, animation, effects and UI. Open the relevant visual references before making choices. Compare the result in context, fix the weakest visible detail and check again.
 
 Keep one **low-poly diorama** world across every slice. Review world changes from the gameplay camera at normal play size. Keep the route clear and the rider’s silhouette and gait readable. For characters, creatures, rigs and wearables, also use [Character Art](.agents/skills/character-art/SKILL.md).

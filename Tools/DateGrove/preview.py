@@ -1,7 +1,7 @@
 """Render the grove and one dance with the shipped triangles and bone turns.
 
 Run Tools/DateGrove/build.sh first, then:
-  blender -b Art/Naqeeb-Diorama.blend --python-exit-code 1 -P Tools/DateGrove/preview.py -- [frame ...]
+  blender -b Art/RideNaqeeb/Naqeeb-Bay.blend --python-exit-code 1 -P Tools/DateGrove/preview.py -- [frame ...]
 With no frames it renders the whole meal and dance from behind. Images go to build/date-grove.
 This is Blender's lighting. It does not replace the rendered gameplay check in Unreal.
 """

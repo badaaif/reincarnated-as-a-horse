@@ -106,7 +106,7 @@ void UDateGroveProbe::Drive(AHorseRunner& Self, float DeltaTime)
     case 4: // Dance, then leave in the middle of it.
         if (Waited < DanceFor)
         {
-            if (Waited > 3 && Mesh->Turns.IsEmpty())
+            if (Waited > 3 && !Mesh->Turns.Contains(TEXT("DateGrove")))
                 Fail(TEXT("the horse ate but does not dance"));
             return;
         }
@@ -114,10 +114,10 @@ void UDateGroveProbe::Drive(AHorseRunner& Self, float DeltaTime)
         break;
     default:
         Self.AddMovementInput(Side);
-        if (Eater->GetEatenAt() < 0 && Mesh->Turns.IsEmpty() && FVector::Dist2D(Self.GetActorLocation(), Tray) > 350)
+        if (Eater->GetEatenAt() < 0 && !Mesh->Turns.Contains(TEXT("DateGrove")) && FVector::Dist2D(Self.GetActorLocation(), Tray) > 350)
             Pass(TEXT("refused from afar and while busy, ate, danced and rode off"));
         else if (Waited > 8)
-            Fail(FString::Printf(TEXT("could not leave: eaten at %.1f, %d bones still turned, %.0f cm from the tray"),
+            Fail(FString::Printf(TEXT("could not leave: eaten at %.1f, %d slices still turning bones, %.0f cm from the tray"),
                                  Eater->GetEatenAt(), Mesh->Turns.Num(), FVector::Dist2D(Self.GetActorLocation(), Tray)));
     }
 }
@@ -134,7 +134,7 @@ void UDateGroveProbe::Watch(AHorseRunner& Peer, float DeltaTime)
     }
     // Headless clients normally skip bone refresh when nothing is rendered.
     Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-    const bool bDancing = Eater->GetEatenAt() >= 0 && Peer.GetVelocity().Size2D() < 1 && !Mesh->Turns.IsEmpty();
+    const bool bDancing = Eater->GetEatenAt() >= 0 && Peer.GetVelocity().Size2D() < 1 && Mesh->Turns.Contains(TEXT("DateGrove"));
     if (bDancing)
     {
         // The last walking pose takes a moment to blend out.
@@ -144,7 +144,7 @@ void UDateGroveProbe::Watch(AHorseRunner& Peer, float DeltaTime)
         Hips += Mesh->GetSocketTransform(TEXT("Pelvis"), RTS_Component).GetLocation();
         Hoof += Mesh->GetSocketTransform(TEXT("Hoof_F_L"), RTS_Component).GetLocation();
     }
-    else if (Hips.IsValid && Eater->GetEatenAt() < 0 && Mesh->Turns.IsEmpty())
+    else if (Hips.IsValid && Eater->GetEatenAt() < 0 && !Mesh->Turns.Contains(TEXT("DateGrove")))
     {
         const double Sway = Hips.GetSize().Y, Slide = Hoof.GetSize().Size();
         if (Sway > 12 && Slide < 2)

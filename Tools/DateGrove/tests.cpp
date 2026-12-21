@@ -286,6 +286,17 @@ static void grove()
             lowestLeaf = std::min(lowestLeaf, c.at.z);
     std::printf("%zu triangles, lowest leaf %.0f cm\n", triangles, lowestLeaf);
     CHECK(triangles < 6000);
+    // The carpet's straight edges overlap the sand, so no grass shows between them, and the grass
+    // that creeps back leaves the way in open.
+    double sand = 1e9;
+    for (const Corner& c : s)
+    {
+        if (std::abs(c.at.z - 2.5) < .01)
+            sand = std::min(sand, std::hypot(c.at.x, c.at.y));
+        if (c.at.z < 60 && c.colour.g > c.colour.r && c.colour.g > 2 * c.colour.b)
+            CHECK(!(c.at.x < 0 && std::abs(c.at.y) < 300) && std::hypot(c.at.x, c.at.y) > kSandRadius - 20);
+    }
+    CHECK(sand < kCarpetRadius * .98);
     // The chase camera rides near 2.9 m.
     CHECK(lowestLeaf > 320);
     for (const Palm& p : kPalms)

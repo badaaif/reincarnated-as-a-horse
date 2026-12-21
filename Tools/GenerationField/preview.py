@@ -1,6 +1,6 @@
 # Renders build/generation-field obj output from a gameplay-like camera for review. Not an engine screenshot.
 #   build/generation-field obj build/field.obj
-#   ~/.local/opt/blender-5.2.6-linux-x64/blender -b --python Tools/GenerationField/preview.py -- build/field.obj Tools/GenerationField/field-preview.jpg
+#   ~/.local/opt/blender-5.2.6-linux-x64/blender -b --python Tools/GenerationField/preview.py -- build/field.obj build/field-preview.jpg
 import bpy, sys, math
 argv = sys.argv[sys.argv.index("--") + 1:]
 obj_path, out = argv

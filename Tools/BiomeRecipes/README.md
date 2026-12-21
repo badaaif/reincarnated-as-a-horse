@@ -2,7 +2,9 @@
 
 One placement request for a whole biome on the generation field (P0 session 05, [#68](https://github.com/fbal98/reincarnated-as-a-horse/issues/68)). The field keeps the same hill and path while you switch between alpine meadow, pine forest and dry grassland. You can also ride across a gradual transect from one to another. Designers change the balance in data; no mesh generator changes.
 
-![Alpine meadow, pine forest and dry grassland](biomes.jpg)
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
+
+[Alpine meadow, pine forest and dry grassland](../../ValidationCaptures/BiomeRecipes/biomes.jpg)
 
 *Seed 73 on the default 2 × 1 field, from the same camera behind a horse-sized box: alpine meadow, pine forest, dry grassland. These are Blender renders with simple stand-ins made by `preview.py`, not engine screenshots. The red patch is the field's keep-out marking.*
 
@@ -110,7 +112,7 @@ build/biome-recipes AlpineMeadow:DryGrassland 73 6x2  # any preset or pair, seed
 build/biome-recipes obj build/biome-field.obj
 for p in AlpineMeadow PineForest DryGrassland; do build/biome-recipes $p 73 2x1 csv > build/biome-$p.csv; done
 blender -b -P Tools/BiomeRecipes/preview.py -- build/biome-field.obj build/biome-AlpineMeadow.csv \
-    build/biome-PineForest.csv build/biome-DryGrassland.csv Tools/BiomeRecipes/biomes.jpg
+    build/biome-PineForest.csv build/biome-DryGrassland.csv build/biomes.jpg
 ```
 
 In the engine, enable `BiomeRecipes` **instead of** `MeadowCover`, `RockCover` and `WoodlandCover`; the actor warns if any of them are also on.

@@ -109,6 +109,9 @@ public:
     // Initialize, after Collection.InitializeDependency<UGenerationFieldFeature>(), so the source
     // is in place on every peer before the field builds.
     void SetSource(FGenerationFieldSource InSource) { Source = MoveTemp(InSource); }
+    // The source in place, so a slice can wrap it (StreamFord carves into PlanetGround's ground).
+    // Take it in Initialize after initializing the wrapped slice, then SetSource with the wrapper.
+    const FGenerationFieldSource& GetSource() const { return Source; }
     // True when the field may build: there is no source, or it filled in Next.
     bool ApplySource(genfield::Field& Next) const { return !Source || Source(Next); }
 

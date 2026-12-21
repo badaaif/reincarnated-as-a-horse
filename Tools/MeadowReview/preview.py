@@ -4,7 +4,7 @@
 # approximates MeadowLight's 16:00 sun.
 #
 #   build/meadow-review scene build/review-scene
-#   ~/.local/opt/blender-5.2.6-linux-x64/blender -b -P Tools/MeadowReview/preview.py -- build/review-scene Tools/MeadowReview/review.jpg
+#   ~/.local/opt/blender-5.2.6-linux-x64/blender -b -P Tools/MeadowReview/preview.py -- build/review-scene build/review.jpg
 import bpy
 import csv
 import math

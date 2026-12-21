@@ -11,11 +11,10 @@ Start with the closest visual problem below. Open the linked image at full size 
 | [A landmark beyond the roofs](../../../Art/References/PolyZ/05-a-landmark-beyond-the-roofs.jpg) | One tall silhouette breaks the low repeating roofs. | Can friends point to the same meeting place from different streets? |
 | [Faceted rock shelves](../../../Art/References/PolyZ/06-faceted-rock-shelves.jpg) | Large stepped planes carry the slope. Small stones collect below. | Can you tell a climbable shelf from loose gravel and a sheer drop? |
 
-## Compare against the game
+## Character references
 
-The following are project studies and implementation examples. Check today's playable version for scale and behavior. Treat test blocks and unfinished backgrounds as placeholders.
+Use Naqeeb’s original [profile](../../../Art/References/Naqeeb/profile.png), [portrait](../../../Art/References/Naqeeb/portrait.png), [gallop](../../../Art/References/Naqeeb/gallop.png) and [turnaround](../../../Art/References/Naqeeb/sheet.png). Check the outline, distribution of detail and markings across views.
 
-- **World composition.** Compare [toward the farm](../../../Tools/MeadowVista/vista-toward.jpg) with [the reverse view](../../../Tools/MeadowVista/vista-away.jpg). Track the landmark against the ridge and how much open space remains in front of the player.
-- **Terrain and vegetation.** Compare [lush](../../../Tools/MeadowCover/meadow-lush.jpg) and [dry](../../../Tools/MeadowCover/meadow-dry.jpg) grass, [backlit](../../../Tools/WoodlandCover/woods-backlit.jpg) and [summer](../../../Tools/WoodlandCover/woods-summer.jpg) trees, [ledge](../../../Tools/RockCover/rocks-ledge.jpg) and [track](../../../Tools/RockCover/rocks-track.jpg) stones. Check the [biome study](../../../Tools/BiomeRecipes/biomes.jpg) for variation across related landscapes. Use the [world rules](../../../docs/game-design.md) for why a formation or species belongs there.
-- **Characters and materials.** Study [Naqeeb](../character-art/examples/naqeeb.png) for broad body planes and concentrated facial detail. Compare the [earlier muzzle](../character-art/examples/muzzle-before.png) and [revised muzzle](../character-art/examples/muzzle-after.png) for hard and soft edges on one form. Examine [wardrobe combinations](../../../Tools/HorseStyles/Rebirth-Looks.jpg) for color and silhouette changes.
-- **Interface and effects.** Capture the current screen or action in context. The [trail menu](../../../Source/HorseGame/Features/TrailMenu/TrailMenu.cpp) supplies existing focus and type behavior. Compare the contrast of a selected action with its neighbors and the visibility of the world behind it. For an effect, compare the frame before contact with the peak and recovery. Use the landscape behind it to choose a local palette.
+## Validation
+
+Only [Art/References](../../../Art/References/README.md) contains repository art targets. Use fresh gameplay captures to measure changes and check readability. Never substitute project renders, screenshots or archived previews for missing references.

@@ -2,9 +2,11 @@
 
 Grass and wildflowers for the generation field (P0 session 02, [#64](https://github.com/fbal98/reincarnated-as-a-horse/issues/64)). Ride from sparse, dry grass into a lush patch with drifts of white and yellow flowers. The track stays clear, the shoulders thin out and nothing grows in the keep-out circle.
 
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
+
 | Lush | Dry |
 | --- | --- |
-| ![Lush preset](meadow-lush.jpg) | ![Dry preset](meadow-dry.jpg) |
+| [Lush preset](../../ValidationCaptures/MeadowCover/meadow-lush.jpg) | [Dry preset](../../ValidationCaptures/MeadowCover/meadow-dry.jpg) |
 
 *Blender renders of the planned instances on seed 73, made by `clumps.py preview`, with a box for a horse. They are not engine screenshots. The ground keeps its lush colour in both, because biome rules ([#68](https://github.com/fbal98/reincarnated-as-a-horse/issues/68)) will tint it.*
 

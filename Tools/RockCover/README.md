@@ -2,9 +2,11 @@
 
 Stones for the generation field (P0 session 03, [#65](https://github.com/fbal98/reincarnated-as-a-horse/issues/65)). Gallop over scattered pebbles on the track, turn around a split boulder that is clearly solid, and follow a shelf along the hill.
 
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
+
 | Along the track | A ledge and the passing line |
 | --- | --- |
-| ![Gameplay-like view of seed 73](rocks-track.jpg) | ![The ledge on the hill beside the track](rocks-ledge.jpg) |
+| [Gameplay-like view of seed 73](../../ValidationCaptures/RockCover/rocks-track.jpg) | [The ledge on the hill beside the track](../../ValidationCaptures/RockCover/rocks-ledge.jpg) |
 
 *These are Blender renders of the seed 73 plan made by `rocks.py preview`, with a box for a horse. They are not engine screenshots.*
 

@@ -2,7 +2,9 @@
 
 The shared ground for world generation (P0 session 01, [#63](https://github.com/fbal98/reincarnated-as-a-horse/issues/63)). Every later module (grass and flowers, rocks, trees, biome rules, light) proves its work here first. Two adjoining 10 × 10 m patches sit 10 m ahead of the arena starts. A pale path crosses the join between them and climbs a low hill in the second patch. A terracotta circle in the first patch marks an area where nothing may be placed. The outer 1.5 m of the fixture fades to flat ground and meets the arena floor.
 
-![The seed 73 fixture with its marker layer](field-preview.jpg)
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
+
+[The seed 73 fixture with its marker layer](../../ValidationCaptures/GenerationField/field-preview.jpg)
 
 *Blender render of `build/generation-field obj` by [`preview.py`](preview.py), with a box for a horse. Not an engine screenshot. Red markers belong to patch (0, 0), blue to patch (1, 0).*
 

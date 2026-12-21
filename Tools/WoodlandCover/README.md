@@ -2,9 +2,11 @@
 
 Trees, understory and deadwood for the generation field (P0 session 04, [#66](https://github.com/fbal98/reincarnated-as-a-horse/issues/66)). Ride between an open pair of old firs and into a denser mix of firs and broadleaves. On the way back you pass the same two firs, with the same ids on every client.
 
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
+
 | Gameplay view | Backlit through the firs |
 | --- | --- |
-| ![Summer](woods-summer.jpg) | ![Backlit](woods-backlit.jpg) |
+| [Summer](../../ValidationCaptures/WoodlandCover/woods-summer.jpg) | [Backlit](../../ValidationCaptures/WoodlandCover/woods-backlit.jpg) |
 
 *These are Blender renders of seed 73's showcase on a 2 × 2 field, made by `trees.py preview`, with a box for a horse. They are not engine screenshots.*
 

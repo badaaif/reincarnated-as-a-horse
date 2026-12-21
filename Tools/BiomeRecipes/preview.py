@@ -5,7 +5,7 @@
 #   build/biome-recipes obj build/biome-field.obj
 #   for p in AlpineMeadow PineForest DryGrassland; do build/biome-recipes $p 73 2x1 csv > build/biome-$p.csv; done
 #   ~/.local/opt/blender-5.2.6-linux-x64/blender -b -P Tools/BiomeRecipes/preview.py -- build/biome-field.obj \
-#       build/biome-AlpineMeadow.csv build/biome-PineForest.csv build/biome-DryGrassland.csv Tools/BiomeRecipes/biomes.jpg
+#       build/biome-AlpineMeadow.csv build/biome-PineForest.csv build/biome-DryGrassland.csv build/biomes.jpg
 import bpy
 import csv
 import math
