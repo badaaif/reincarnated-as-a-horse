@@ -2,7 +2,9 @@
 
 Follow the Pine Valley trail to its end. Four date palms shade a carpet and a tray of dates. A horse that eats one belly dances.
 
-![A horse eats a date and dances between the palms](date-grove.gif)
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
+
+[A horse eats a date and dances between the palms](../../ValidationCaptures/DateGrove/date-grove.gif)
 
 ## Try it
 

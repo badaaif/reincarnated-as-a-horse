@@ -2,9 +2,11 @@
 
 Afternoon light, a distant snowy ridge and a farm landmark for the generation field (P0 session 06, [#69](https://github.com/fbal98/reincarnated-as-a-horse/issues/69)). A warm sun from the upper left catches Naqeeb's mane. Pale peaks and a darker pine ridge close the horizon, with a gap where the sun sets. A red-roofed stable, a split-rail paddock fence and an open-frame windmill stand ahead and to the left of the field, so the route home turns left toward a roofline.
 
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
+
 | Toward the sun | Away from the sun |
 | --- | --- |
-| ![Toward the sun](vista-toward.jpg) | ![Away from the sun](vista-away.jpg) |
+| [Toward the sun](../../ValidationCaptures/MeadowVista/vista-toward.jpg) | [Away from the sun](../../ValidationCaptures/MeadowVista/vista-away.jpg) |
 
 *Blender renders of the layout at 16:00, made by `vista.py preview`, with a box for a horse. They are not engine screenshots. Blender's sun and sky only approximate the Unreal preset.*
 

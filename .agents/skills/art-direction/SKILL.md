@@ -11,11 +11,11 @@ Apply this process even when the visible change comes from code, a generator, a 
 
 ## 1. Look before making choices
 
-Open the user's references and the closest [project examples](references.md). Inspect the images themselves. Choose a target for the overall composition and a close reference for the difficult detail. For a small change one image can answer both questions.
+Open the user's supplied references and choose relevant images from [Art/References](../../../Art/References/README.md) using the [reference guide](references.md). Inspect the images themselves. Choose a target for the overall composition and a close reference for the difficult detail. For a small change one image can answer both questions.
 
 Name what the eye sees first, what leads it there and what stays quiet. Translate each observation into a choice you can check. For example, the shore curves back into view beyond the rider. Keep the next bend visible between reeds when two players ride side by side.
 
-When references differ, follow the user's intended subject and mood. Use the project examples to keep proportions, detail density and contrast coherent across slices. Separate permanent form from lens distortion, pose and lighting. If a reference is missing, identify the gap and use the closest available evidence. Keep reference screenshots outside the game build.
+When references differ, follow the user's intended subject and mood. Separate permanent form from lens distortion, pose and lighting. If a reference is missing, identify the gap and follow the written brief. Never treat gameplay captures, Blender previews or validation images as visual targets. Keep new comparisons in `ValidationCaptures/Local/` and all reference images outside the game build.
 
 ## 2. Compose the whole frame
 

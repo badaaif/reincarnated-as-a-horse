@@ -2,9 +2,11 @@
 
 Generation-field patches sampled from the Planet experiment (P0 session 08, [#71](https://github.com/fbal98/reincarnated-as-a-horse/issues/71)). `planetground::place` gives a `genfield::Field` whose ground comes from an immutable simulation snapshot. The surfaces, colours and placement candidates that callers already use on the [test fixture](../GenerationField/README.md) work unchanged.
 
-![The fixed fixture beside two planet patches](planet-preview.jpg)
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
 
-![Alpine meadow on the fixed field and on planet ground](planet-meadow.jpg)
+[The fixed fixture beside two planet patches](../../ValidationCaptures/PlanetGround/planet-preview.jpg)
+
+[Alpine meadow on the fixed field and on planet ground](../../ValidationCaptures/PlanetGround/planet-meadow.jpg)
 
 *The same `biome::alpineMeadow()` recipe from the same camera. Left, the fixed field. Right, planet ground at the temperate site, framed onto the arena. The planet site is wetter than the fixture, so its grass is denser. Blender renders made with [`../BiomeRecipes/preview.py`](../BiomeRecipes/preview.py) and stand-in shapes, not engine screenshots.*
 
@@ -77,13 +79,13 @@ const auto Plans = biome::planArea(Field, biome::single(biome::alpineMeadow()), 
 build/planet-ground sample                          # readout at the temperate anchor
 build/planet-ground sample --seed 73 --step 300 --at 0 0.25 -0.1 159250000 -63710000
 build/planet-ground obj build/planet-preview.obj
-blender -b --python Tools/PlanetGround/preview.py -- build/planet-preview.obj Tools/PlanetGround/planet-preview.jpg
+blender -b --python Tools/PlanetGround/preview.py -- build/planet-preview.obj build/planet-preview.jpg
 build/planet-ground biome                           # alpine meadow counts per layer: fixed, planet, arena
 build/planet-ground biome PineForest --step 300
 # The two-panel meadow preview, from the repository root:
 for g in fixed arena; do build/planet-ground field-obj $g $PWD/build/$g.obj; build/planet-ground biome-csv $g > build/$g.csv
   blender -b -P Tools/BiomeRecipes/preview.py -- $PWD/build/$g.obj $PWD/build/$g.csv $PWD/build/$g.jpg; done
-magick build/fixed.jpg build/arena.jpg +append -quality 82 Tools/PlanetGround/planet-meadow.jpg
+magick build/fixed.jpg build/arena.jpg +append -quality 82 build/planet-meadow.jpg
 ./Tools/Planet/build.sh                             # the standalone planet checks still pass
 ```
 

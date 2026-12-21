@@ -12,3 +12,7 @@ __pycache__/
 build/
 .env*
 *.log
+
+# Keep local exports, review runs and duplicate source views out of Git.
+/ValidationCaptures/Local/
+/Art/References/Local/

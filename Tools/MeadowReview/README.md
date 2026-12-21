@@ -1,10 +1,12 @@
 # Meadow review
 
-One reproducible meadow and a review ride for the Paddock (P0 session 07, [#70](https://github.com/fbal98/reincarnated-as-a-horse/issues/70)). It composes the world-generation slices with a fixed seed and explicit clearings. It stages four horses for the reference frame and records everything a capture needs to be repeated. It adds no second Paddock map: the scene is built at load from code into the built-in arena, so #4 can use the same preset.
+One reproducible meadow and a review ride for the Paddock (P0 session 07, [#70](https://github.com/fbal98/reincarnated-as-a-horse/issues/70)). It composes the world-generation slices with a fixed seed and explicit clearings. It stages four horses for the review frame and records everything a capture needs to be repeated. It adds no second Paddock map: the scene is built at load from code into the built-in arena, so #4 can use the same preset.
 
-![The reference capture view and the field from above](review.jpg)
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
 
-*The reference capture view (top) and the 80 × 90 m field from above (bottom, +X to the right, the left of the ride at the top). Dotted lines mark the 41% and 96% reference lines. These are Blender renders with simple stand-ins made by `preview.py`, not engine screenshots: the real grass, rocks, trees, farm and Naqeeb come from their own slices, and the light only approximates MeadowLight at 16:00.*
+[The staged camera view and the field from above](../../ValidationCaptures/MeadowReview/review.jpg)
+
+*The staged camera view (top) and the 80 × 90 m field from above (bottom, +X to the right, the left of the ride at the top). Dotted lines mark the 41% and 96% framing guides. These are Blender renders with simple stand-ins made by `preview.py`, not engine screenshots: the real grass, rocks, trees, farm and Naqeeb come from their own slices, and the light only approximates MeadowLight at 16:00.*
 
 ## The scene
 
@@ -79,7 +81,7 @@ The rendered client's own probe rides the route too, so its camera follows the b
 ```sh
 ./Tools/MeadowReview/build.sh
 build/meadow-review scene build/review-scene
-~/.local/opt/blender-5.2.6-linux-x64/blender -b -P Tools/MeadowReview/preview.py -- build/review-scene Tools/MeadowReview/review.jpg
+~/.local/opt/blender-5.2.6-linux-x64/blender -b -P Tools/MeadowReview/preview.py -- build/review-scene build/review.jpg
 ```
 
 `tests.cpp` plans the scene through `review::plan()`, the same composition the adapter replicates. It checks:
@@ -91,11 +93,11 @@ build/meadow-review scene build/review-scene
 - **Route.** The route and all four riders' legs keep at least 3.2 m from every solid, are walkable (at most 20.8°) and cross the crest.
 - **Clearings.** No solid stands in the quiet centre, which keeps over 1,000 grass clumps. The edges hold 37 trees and 73 rocks. A flower-density edit moves no solid.
 - **Framing.** The capture framing hits 41% and 96% within 0.5% and keeps the chase camera's yaw, pitch and field of view. The camera stays above and behind the horse.
-- **Composition.** In the reference capture view, every lineup horse is in frame. The crown is on the left, the sombrero on the right, and the bandana in the distance and higher, on the hill. The stable and windmill are in frame on the left, the hill top on the right, and flowers grow in both near corners. The sombrero's body faces the camera within 30°.
+- **Composition.** In the staged camera view, every lineup horse is in frame. The crown is on the left, the sombrero on the right, and the bandana in the distance and higher, on the hill. The stable and windmill are in frame on the left, the hill top on the right, and flowers grow in both near corners. The sombrero's body faces the camera within 30°.
 
 ### Busiest view
 
-Instances in the reference capture view, inside BiomeRecipes' cull distances (6,000 cm for trees and rocks, 3,500 cm for understory, 4,200 cm for ground cover):
+Instances in the staged camera view, inside BiomeRecipes' cull distances (6,000 cm for trees and rocks, 3,500 cm for understory, 4,200 cm for ground cover):
 
 | Layer | In view | Whole field |
 | --- | --- | --- |
@@ -136,4 +138,4 @@ Two small changes to other slices let MeadowReview configure them without new co
 - `Tools/MeadowReview/`
   - `build.sh`, `tests.cpp` and `main.cpp`: the offline checks and record.
   - `test-session.sh`: four clients and a rejoin.
-  - `preview.py` and `review.jpg`: the preview render.
+  - `preview.py` generates the [validation render](../../ValidationCaptures/MeadowReview/review.jpg).
