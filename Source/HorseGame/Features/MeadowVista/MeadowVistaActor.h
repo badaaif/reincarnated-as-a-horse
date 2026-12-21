@@ -48,6 +48,7 @@ private:
     vista::Light Preset;
     float Waited = 0;
     bool bRecaptured = false;
+    void RecaptureSky();
 
     UPROPERTY()
     TObjectPtr<AActor> OwnSun;
@@ -88,6 +89,8 @@ public:
     vista::Wind WindInput() const { return {0, WindStrength}; }
     // The fan's current angle about its axle, degrees in [0, 360).
     double FanDegrees() const;
+    // The server time the fan's angle was last set from, or a negative value before the first tick.
+    double FanAppliedAt() const { return FanServerTime; }
 
 private:
     UPROPERTY(Replicated)
@@ -104,6 +107,7 @@ private:
 
     void Build();
     bool bBuilt = false;
+    double FanServerTime = -1;
 };
 
 // Opt-in, each usable alone: -PastureFeatures=MeadowLight, MeadowBackdrop, MeadowFarm.

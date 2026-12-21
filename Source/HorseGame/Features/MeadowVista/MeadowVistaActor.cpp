@@ -147,13 +147,17 @@ void AMeadowLight::BeginPlay()
                 Sky->SetRootComponent(Atmosphere);
                 Atmosphere->RegisterComponent();
             }
-        if (auto* Fill = World.SpawnActor<ASkyLight>(ASkyLight::StaticClass(), FTransform::Identity, Params))
+        // Deferred, so mobility and capture settings are in place before the component registers.
+        FActorSpawnParameters Deferred = Params;
+        Deferred.bDeferConstruction = true;
+        if (auto* Fill = World.SpawnActor<ASkyLight>(ASkyLight::StaticClass(), FTransform::Identity, Deferred))
         {
             USkyLightComponent* Light = Fill->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);
+            Light->Mobility = EComponentMobility::Movable;
             Light->bRealTimeCapture = false;
-            Light->SetIntensity(Preset.skyIntensity);
-            Light->SetLowerHemisphereColor(FLinearColor(0.12f, 0.14f, 0.1f));
+            Light->Intensity = Preset.skyIntensity;
+            Light->LowerHemisphereColor = FLinearColor(0.12f, 0.14f, 0.1f);
+            Fill->FinishSpawning(FTransform::Identity);
         }
     }
     if (!TActorIterator<AExponentialHeightFog>(&World))
@@ -164,16 +168,23 @@ void AMeadowLight::BeginPlay()
             Haze->SetFogHeightFalloff(Preset.fogFalloff);
             Haze->SetFogInscatteringColor(FLinearColor(0.55f, 0.65f, 0.8f));
         }
-    if (auto* Volume = World.SpawnActor<APostProcessVolume>(APostProcessVolume::StaticClass(), FTransform::Identity, Params))
+    // Deferred: the world sorts volumes by priority when they register, so Priority and bUnbound
+    // must be set before FinishSpawning or a map volume above priority 0 would still win.
+    FActorSpawnParameters DeferredVolume = Params;
+    DeferredVolume.bDeferConstruction = true;
+    if (auto* Volume = World.SpawnActor<APostProcessVolume>(APostProcessVolume::StaticClass(), FTransform::Identity, DeferredVolume))
     {
-        // Locked exposure: the histogram's minimum and maximum are the same EV100.
+        // Locked exposure: the histogram's minimum and maximum are the same EV100, with no extra bias.
         Volume->bUnbound = true;
         Volume->Priority = 10;
         FPostProcessSettings& S = Volume->Settings;
         S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = true;
         S.AutoExposureMinBrightness = S.AutoExposureMaxBrightness = float(Preset.exposureEV100);
+        S.bOverride_AutoExposureBias = true;
+        S.AutoExposureBias = 0.f;
         S.bOverride_BloomIntensity = true;
         S.BloomIntensity = float(Preset.bloom);
+        Volume->FinishSpawning(FTransform::Identity);
     }
 }
 
@@ -224,6 +235,9 @@ void AMeadowLight::Tick(float DeltaSeconds)
         {
             OwnSun = Sun;
             Apply(*CastChecked<UDirectionalLightComponent>(Sun->GetLightComponent()));
+            // The sky was captured before this sun existed; capture it again with the sun in place.
+            if (bRecaptured)
+                RecaptureSky();
         }
     }
     else if (OwnSun)
@@ -232,12 +246,17 @@ void AMeadowLight::Tick(float DeltaSeconds)
     if (!bRecaptured && Waited > 1)
     {
         bRecaptured = true;
-        for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
-            It->GetLightComponent()->RecaptureSky();
+        RecaptureSky();
     }
     // The sun is fixed for the session; keep checking only while the game state may still arrive.
     if (Waited > 10)
         SetActorTickEnabled(false);
+}
+
+void AMeadowLight::RecaptureSky()
+{
+    for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
+        It->GetLightComponent()->RecaptureSky();
 }
 
 void UMeadowLightFeature::OnWorldBeginPlay(UWorld& World)
@@ -336,7 +355,7 @@ void AMeadowFarm::BeginPlay()
 void AMeadowFarm::Build()
 {
     const vista::Place At = Placement();
-    if (const std::string Error = vista::check(At); !Error.empty())
+    if (const std::string Error = vista::validatePlace(At); !Error.empty())
     {
         UE_LOG(LogTemp, Error, TEXT("MeadowFarm refused at %.0f,%.0f: %s"), At.x, At.y, UTF8_TO_TCHAR(Error.c_str()));
         return;
@@ -353,6 +372,14 @@ void AMeadowFarm::Build()
         Shape->SetCollisionProfileName(TEXT("BlockAll"));
         Shape->RegisterComponent();
         ++Solid;
+    }
+    // A dedicated server needs only the solid boxes. Clients build visuals even without rendering
+    // (-nullrhi), because the probe reads the fan pivot there.
+    if (GetNetMode() == NM_DedicatedServer)
+    {
+        bBuilt = true;
+        UE_LOG(LogTemp, Display, TEXT("MeadowFarm at %.0f,%.0f yaw %.0f: %d solid boxes, no visuals on the dedicated server"), At.x, At.y, At.yaw, Solid);
+        return;
     }
     // Visuals: the imported pieces, or tinted engine shapes until Tools/MeadowVista/import_vista.py has run.
     UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -431,7 +458,8 @@ void AMeadowFarm::Tick(float DeltaSeconds)
         return;
     // Server time, so a late joiner sees the same blade angle without any transform traffic.
     const vista::Place At = Placement();
-    FanPivot->SetRelativeRotation(FRotator(0, At.yaw, vista::fanDegrees(State->GetServerWorldTimeSeconds(), WindInput())));
+    FanServerTime = State->GetServerWorldTimeSeconds();
+    FanPivot->SetRelativeRotation(FRotator(0, At.yaw, vista::fanDegrees(FanServerTime, WindInput())));
 }
 
 void UMeadowFarmFeature::OnWorldBeginPlay(UWorld& World)
@@ -441,7 +469,7 @@ void UMeadowFarmFeature::OnWorldBeginPlay(UWorld& World)
         return;
     const TCHAR* CommandLine = FCommandLine::Get();
     vista::Place At = MeadowVistaArt::PlaceFrom(CommandLine);
-    if (const std::string Error = vista::check(At); !Error.empty())
+    if (const std::string Error = vista::validatePlace(At); !Error.empty())
     {
         UE_LOG(LogTemp, Warning, TEXT("MeadowFarm: -FarmAt refused (%s); using the default placement"), UTF8_TO_TCHAR(Error.c_str()));
         At = vista::Place();

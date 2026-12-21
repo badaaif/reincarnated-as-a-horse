@@ -199,7 +199,7 @@ inline std::vector<Footprint> protectedAreas(const genfield::Field& f = {})
 inline constexpr double kArenaHalf = 5000;
 
 // Empty if the farm fits at this place, else the reason. The adapter refuses a bad -FarmAt.
-inline std::string check(const Place& at, const genfield::Field& f = {})
+inline std::string validatePlace(const Place& at, const genfield::Field& f = {})
 {
     if (!std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.yaw))
         return "farm placement must be finite";

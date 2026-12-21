@@ -24,11 +24,11 @@ Afternoon light, a distant snowy ridge and a farm landmark for the generation fi
 - **`MeadowLight`** applies `vista::afternoon(hour, wind)` on every peer except a dedicated server:
   - It drives the map's own directional light. In the arena that is the sun on the game state. It adds a sun only if none appears within two seconds, and it removes its own as soon as another sun shows up, so there is never a second sun.
   - It adds a sky atmosphere, a sky light captured once and height fog, but only where the map has none.
-  - It adds an unbound post-process volume with bloom and locked exposure: the histogram's minimum and maximum are both `kExposureEV100`.
+  - It adds an unbound post-process volume with bloom and locked exposure: the histogram's minimum and maximum are both `kExposureEV100`, with exposure bias pinned at 0. The volume and sky light are spawned deferred, so their priority and mobility apply before they register. The sky is captured again if the fallback sun spawns after the first capture.
 - **`MeadowBackdrop`** builds about 1,100 triangles of peaks and pine ridge, all beyond the 100 m arena walls (the nearest vertex is 54 m along an axis). It has no collision and casts no shadows. Pine Valley is untouched.
 - **`MeadowFarm`** is spawned by the server, which replicates only the placement and wind strength.
-  - Every peer builds the same pieces. Reachable solid parts get boxes from `Vista.h` footprints that match the visible edges: the stable walls, each 3 × 0.2 × 1.2 m fence segment and the four windmill legs up to 2.5 m. Nothing else has collision.
-  - The fan turns from `GameState` server time, so a late joiner sees the same blade angle without transform traffic.
+  - Every peer builds the same solid boxes; a dedicated server skips the visual pieces. Reachable solid parts get boxes from `Vista.h` footprints that match the visible edges: the stable walls, each 3 × 0.2 × 1.2 m fence segment and the four windmill legs up to 2.5 m. Nothing else has collision.
+  - The fan turns from `GameState` server time, so a late joiner sees the same blade angle without transform traffic. The probe compares the angle with the server time the farm applied and logs both, so a session can check that every client logs the same angle for the same time.
 
 Inputs:
 - `-MeadowHour=13..18` (default 16);
@@ -53,7 +53,7 @@ Move the whole farm with one transform, and check the placement first:
 
 ```cpp
 const vista::Place Paddock{-2600, 2800, 135};
-if (vista::check(Paddock).empty())
+if (vista::validatePlace(Paddock).empty())
     for (const vista::Footprint& F : vista::farm(Paddock).footprints)
         ; // F.solid ones are collision; all keep other placements clear
 ```

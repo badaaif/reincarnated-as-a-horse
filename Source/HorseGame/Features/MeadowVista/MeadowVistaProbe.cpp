@@ -94,15 +94,24 @@ void UMeadowVistaProbe::Drive(AHorseRunner& Self, float DeltaTime)
         const double Expected = FenceX - vista::kFenceThickness / 2 - Radius;
         if (StopX < Expected - 20 || StopX > Expected + 3)
             return Fail(FString::Printf(TEXT("stopped at X %.1f, expected the fence face to stop the capsule at %.1f"), StopX, Expected));
-        const AGameStateBase* State = GetWorld()->GetGameState();
-        const double Time = State ? State->GetServerWorldTimeSeconds() : 0;
+        // Compare against the server time the farm itself applied, so tick order between this probe
+        // and the farm can't make the check flaky. The logged pair lets a session compare clients:
+        // every client must log the same angle for the same server time.
+        const double Time = Farm->FanAppliedAt();
+        if (Time < 0)
+        {
+            // The fan has not ticked yet; a fan that never ticks still times out.
+            if (Elapsed > 40)
+                Fail(TEXT("the fan never took a server time"));
+            return;
+        }
         const double Want = vista::fanDegrees(Time, Farm->WindInput());
         double Off = FMath::Abs(Farm->FanDegrees() - Want);
         Off = FMath::Min(Off, 360 - Off);
-        UE_LOG(LogTemp, Display, TEXT("MeadowVistaProbe: fan %.1f deg at server time %.2f (expected %.1f)"), Farm->FanDegrees(), Time, Want);
-        // The fan updates once per frame, so allow one frame of turning at 60 degrees per second.
-        if (Off > 2)
-            return Fail(FString::Printf(TEXT("fan at %.1f degrees, server time says %.1f"), Farm->FanDegrees(), Want));
+        UE_LOG(LogTemp, Display, TEXT("MeadowVistaProbe: fan %.3f deg at server time %.4f (expected %.3f)"), Farm->FanDegrees(), Time, Want);
+        // Same time in, same angle out; only float rounding of the rotator may differ.
+        if (Off > 0.05)
+            return Fail(FString::Printf(TEXT("fan at %.3f degrees, its own server time %.4f says %.3f"), Farm->FanDegrees(), Time, Want));
         if (const int32 Suns = MeadowVistaArt::ActiveSuns(GetWorld()); Suns != 1)
             return Fail(FString::Printf(TEXT("%d directional lights are active"), Suns));
         for (TActorIterator<AMeadowBackdrop> It(GetWorld()); It; ++It)

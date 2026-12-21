@@ -68,12 +68,12 @@ static void farmMovesRigidly()
 
 static void farmKeepsClear()
 {
-    CHECK(check(Place{}).empty());
-    CHECK(check(Place{-2600, 2800, 135}).empty());
-    CHECK(!check(Place{1800, 400, 0}).empty());   // on the field
-    CHECK(!check(Place{-1800, 0, 0}).empty());    // on the starts
-    CHECK(!check(Place{4700, 0, 0}).empty());     // through the wall
-    CHECK(!check(Place{std::nan(""), 0, 0}).empty());
+    CHECK(validatePlace(Place{}).empty());
+    CHECK(validatePlace(Place{-2600, 2800, 135}).empty());
+    CHECK(!validatePlace(Place{1800, 400, 0}).empty());   // on the field
+    CHECK(!validatePlace(Place{-1800, 0, 0}).empty());    // on the starts
+    CHECK(!validatePlace(Place{4700, 0, 0}).empty());     // through the wall
+    CHECK(!validatePlace(Place{std::nan(""), 0, 0}).empty());
     // Solid pieces never overlap each other except fence segments meeting end to end.
     const Farm f = farm(Place{});
     int solids = 0;
