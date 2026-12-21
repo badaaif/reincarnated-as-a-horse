@@ -355,23 +355,27 @@ inline constexpr double kMaxCrown = 340;      // Bounds every crown radius.
 
 inline double chance(uint64_t id, uint64_t salt) { return genfield::unit(genfield::mix(id ^ salt)); }
 
-inline double reach(const Footprint& f) { return f.box ? std::hypot(f.halfLength, f.halfWidth) : f.radius; }
+// Length of (x, y). sqrt is correctly rounded everywhere, unlike hypot, so peers built by
+// different compilers agree on every threshold below.
+inline double length(double x, double y) { return std::sqrt(x * x + y * y); }
+
+inline double reach(const Footprint& f) { return f.box ? length(f.halfLength, f.halfWidth) : f.radius; }
 
 // Distance from a point to a footprint's edge; 0 inside.
 inline double distance(const Footprint& f, double x, double y)
 {
     if (!f.box)
-        return std::max(0.0, std::hypot(x - f.x, y - f.y) - f.radius);
+        return std::max(0.0, length(x - f.x, y - f.y) - f.radius);
     const double a = f.yaw * kPi / 180, c = std::cos(a), s = std::sin(a);
     const double u = (x - f.x) * c + (y - f.y) * s, v = -(x - f.x) * s + (y - f.y) * c;
-    return std::hypot(std::max(0.0, std::abs(u) - f.halfLength), std::max(0.0, std::abs(v) - f.halfWidth));
+    return length(std::max(0.0, std::abs(u) - f.halfLength), std::max(0.0, std::abs(v) - f.halfWidth));
 }
 
 // Whether two footprints come within `gap` of each other. Circles exactly; a box against a box by
 // separating axes, with the gap added to every projection.
 inline bool overlaps(const Footprint& a, const Footprint& b, double gap)
 {
-    if (std::hypot(a.x - b.x, a.y - b.y) >= reach(a) + reach(b) + gap)
+    if (length(a.x - b.x, a.y - b.y) >= reach(a) + reach(b) + gap)
         return false;
     if (!a.box)
         return distance(b, a.x, a.y) < a.radius + gap;
@@ -402,7 +406,7 @@ inline double toSegment(const genfield::Field& f, const Override& o, double x, d
     const double u = x - f.layout.originX, v = y - f.layout.originY;
     const double du = o.u1 - o.u0, dv = o.v1 - o.v0, len = du * du + dv * dv;
     const double t = len > 0 ? std::clamp(((u - o.u0) * du + (v - o.v0) * dv) / len, 0.0, 1.0) : 0;
-    return std::hypot(u - (o.u0 + t * du), v - (o.v0 + t * dv));
+    return length(u - (o.u0 + t * du), v - (o.v0 + t * dv));
 }
 
 // One raw piece, from either preset, before any biome rule.
@@ -545,17 +549,26 @@ public:
             for (int64_t i = patch.x - ring; i <= patch.x + ring; ++i)
             {
                 const bool home = i == patch.x && j == patch.y;
-                const std::vector<detail::Piece>* pieces = raw({i, j}, home, out.error);
-                if (!pieces)
+                const Cached* c = raw({i, j}, home, out.error);
+                if (!c)
                     return out;
-                for (const detail::Piece& p : *pieces)
+                for (const detail::Piece& p : c->pieces)
                 {
+                    // Only solids from neighbours matter here: skip the per-piece rules for the rest.
+                    if (!home && !p.solid)
+                        continue;
                     const std::optional<Reason> why = select(p);
                     if (home)
                         own.push_back(p), ownWhy.push_back(why.value_or(ReasonCount));
                     if (p.solid && !why)
                         solids.push_back(p);
                 }
+                if (home)
+                    for (const detail::Piece& p : c->meadow)
+                    {
+                        const std::optional<Reason> why = select(p);
+                        own.push_back(p), ownWhy.push_back(why.value_or(ReasonCount));
+                    }
             }
         // Survivors among the solids that can reach this patch, decided against all raw solids.
         auto nearby = [&](const detail::Piece& p) {
@@ -590,7 +603,7 @@ public:
             double lit = 1;
             for (const detail::Piece* s : standing)
                 if (s->crown > 0)
-                    lit = std::min(lit, genfield::detail::smoothstep(0.7 * s->crown, s->crown, std::hypot(s->at.x - x, s->at.y - y)));
+                    lit = std::min(lit, genfield::detail::smoothstep(0.7 * s->crown, s->crown, detail::length(s->at.x - x, s->at.y - y)));
             return lit;
         };
         // This patch's pieces: solids first, then the rest, each in planner order.
@@ -644,11 +657,14 @@ private:
     genfield::Field f;
     Recipe r;
     std::string error;
+    // A patch's stones and woods (solids first), and separately its ground cover, which only the
+    // patch itself needs: a neighbour planned earlier never plans its stones and woods again.
     struct Cached
     {
         bool planned = false;
-        bool full = false; // Ground cover planned too.
+        bool hasMeadow = false;
         std::vector<detail::Piece> pieces;
+        std::vector<detail::Piece> meadow;
     };
     std::map<std::pair<int64_t, int64_t>, Cached> cache;
 
@@ -664,18 +680,35 @@ private:
     bool conflicts(const detail::Piece& a, const detail::Piece& b) const
     {
         if (a.layer == Trees && b.layer == Trees)
-            return std::hypot(a.at.x - b.at.x, a.at.y - b.at.y) < std::min(preset(a).treeSpacing, preset(b).treeSpacing);
+        {
+            const double dx = a.at.x - b.at.x, dy = a.at.y - b.at.y, d = std::min(preset(a).treeSpacing, preset(b).treeSpacing);
+            return dx * dx + dy * dy < d * d;
+        }
         return detail::overlaps(a.footprint, b.footprint, a.source == b.source ? 0 : detail::kSolidGap);
     }
 
     // Raw pieces of one patch from both presets. Neighbours skip the meadow: grass never collides.
-    const std::vector<detail::Piece>* raw(genfield::PatchId patch, bool full, std::string& err)
+    const Cached* raw(genfield::PatchId patch, bool full, std::string& err)
     {
         Cached& c = cache[{patch.x, patch.y}];
-        if (c.planned && (c.full || !full))
-            return &c.pieces;
-        std::vector<detail::Piece> pieces;
         const int presets = r.to ? 2 : 1;
+        if (full && !c.hasMeadow)
+        {
+            std::vector<detail::Piece> cover;
+            for (int k = 0; k < presets; ++k)
+            {
+                const Preset& p = k ? *r.to : r.from;
+                const meadow::PatchCover got = meadow::plan(f, meadowPreset(p), patch);
+                if (!got.ok())
+                    return err = "meadow: " + got.error, nullptr;
+                detail::addMeadow(got, p.dryGrass, uint8_t(k), cover);
+            }
+            c.meadow = std::move(cover);
+            c.hasMeadow = true;
+        }
+        if (c.planned)
+            return &c;
+        std::vector<detail::Piece> pieces;
         for (int k = 0; k < presets; ++k)
         {
             const Preset& p = k ? *r.to : r.from;
@@ -689,20 +722,12 @@ private:
             if (!trees.ok())
                 return err = "woods: " + trees.error, nullptr;
             detail::addWoods(f, w, trees, index, pieces);
-            if (full)
-            {
-                const meadow::PatchCover cover = meadow::plan(f, meadowPreset(p), patch);
-                if (!cover.ok())
-                    return err = "meadow: " + cover.error, nullptr;
-                detail::addMeadow(cover, p.dryGrass, index, pieces);
-            }
         }
         // Solids first, then the rest, keeping each planner's order within a class.
         std::stable_sort(pieces.begin(), pieces.end(), [](const detail::Piece& a, const detail::Piece& b) { return a.solid > b.solid; });
         c.pieces = std::move(pieces);
         c.planned = true;
-        c.full = full;
-        return &c.pieces;
+        return &c;
     }
 
     // The rules that read only the piece itself. Nothing here depends on other pieces.
@@ -755,14 +780,24 @@ inline std::vector<PatchPlan> planArea(const genfield::Field& f, const Recipe& r
     return out;
 }
 
-// A digest of solid ids and footprints, for comparing peers.
+// A digest of every solid's id, layer, footprint and collision body (to the millimetre), for
+// comparing peers: any difference in what a horse can hit changes it.
 inline uint64_t digest(const std::vector<Solid>& solids, uint64_t seed = 0)
 {
+    auto mm = [](double cm) { return uint64_t(std::llround(cm * 10)); };
     uint64_t h = genfield::mix(seed ^ solids.size());
     for (const Solid& s : solids)
     {
+        const Footprint& f = s.footprint;
+        const Body& b = s.body;
         h = genfield::mix(h ^ s.id);
-        h = genfield::mix(h ^ uint64_t(std::llround(s.footprint.x * 10)) ^ (uint64_t(std::llround(s.footprint.y * 10)) << 32));
+        h = genfield::mix(h ^ uint64_t(s.layer) ^ (uint64_t(f.box) << 8) ^ (uint64_t(b.kind) << 16));
+        h = genfield::mix(h ^ mm(f.x) ^ (mm(f.y) << 32));
+        h = genfield::mix(h ^ mm(f.radius) ^ (mm(f.halfLength) << 21) ^ (mm(f.halfWidth) << 42));
+        h = genfield::mix(h ^ uint64_t(std::llround(f.yaw * 100)));
+        h = genfield::mix(h ^ mm(b.x) ^ (mm(b.y) << 32));
+        h = genfield::mix(h ^ mm(b.z) ^ (uint64_t(std::llround(b.yaw * 100)) << 32));
+        h = genfield::mix(h ^ mm(b.ex) ^ (mm(b.ey) << 21) ^ (mm(b.ez) << 42));
     }
     return h;
 }

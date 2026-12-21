@@ -177,6 +177,29 @@ static void gapAlongThePath()
     }
 }
 
+static size_t scatteredTrees(const genfield::Field& f, const Preset& p)
+{
+    size_t n = 0;
+    for (const Item& i : fixture(f, p))
+        n += i.kind < kTreeKinds && i.kind != OldFir && i.footprint.solid != Solid::None;
+    return n;
+}
+
+static void presetsControlDensity()
+{
+    // A candidate yields only to trees that stand, so a denser preset grows a denser stand.
+    size_t open = 0, show = 0, dense = 0;
+    for (uint64_t seed = 0; seed < 12; ++seed)
+    {
+        const genfield::Field f = woodsField(seed);
+        const size_t o = scatteredTrees(f, openPair()), g = scatteredTrees(f, grove());
+        CHECK(g >= o); // A tiny suitable area can saturate both.
+        open += o, dense += g, show += scatteredTrees(f, showcase());
+    }
+    std::printf("scattered trees over 12 seeds: open pair %zu, showcase %zu, grove %zu\n", open, show, dense);
+    CHECK(dense > 2 * open);
+}
+
 static void invalidPreset()
 {
     Preset bad = showcase();
@@ -196,6 +219,7 @@ int main()
     routesStayClear();
     showcaseHasEveryKind();
     gapAlongThePath();
+    presetsControlDensity();
     invalidPreset();
     if (failures)
         return std::fprintf(stderr, "%d checks failed\n", failures), 1;

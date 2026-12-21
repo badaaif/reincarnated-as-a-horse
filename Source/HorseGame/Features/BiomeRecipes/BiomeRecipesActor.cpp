@@ -120,7 +120,10 @@ ABiomeRecipes::ABiomeRecipes()
     bAlwaysRelevant = true;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickInterval = 0.25f;
-    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Origin")));
+    USceneComponent* Origin = CreateDefaultSubobject<USceneComponent>(TEXT("Origin"));
+    // Static, so the static solids can attach to it.
+    Origin->SetMobility(EComponentMobility::Static);
+    SetRootComponent(Origin);
 }
 
 void ABiomeRecipes::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -156,46 +159,88 @@ void ABiomeRecipes::ConfigureOverrides(const std::vector<biome::Override>& Extra
 void ABiomeRecipes::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (bWaiting)
-        return;
-    // Initial-only properties arrive with the actor; the field may replicate after it.
-    if (AGenerationField* Field = AGenerationField::Find(GetWorld()))
+    if (!bWaiting)
     {
-        bWaiting = true;
-        SetActorTickEnabled(false);
-        TWeakObjectPtr<ABiomeRecipes> Self(this);
-        Field->WhenBuilt([Self](AGenerationField& Built) {
-            if (Self.IsValid())
-                Self->Build(Built);
-        });
+        // Initial-only properties arrive with the actor; the field may replicate after it.
+        if (AGenerationField* Field = AGenerationField::Find(GetWorld()))
+        {
+            bWaiting = true;
+            Ground = Field;
+            TWeakObjectPtr<ABiomeRecipes> Self(this);
+            Field->WhenBuilt([Self](AGenerationField& Built) {
+                if (Self.IsValid())
+                    Self->Plan(Built);
+            });
+        }
+        return;
     }
+    if (Pending && Pending->Task.IsCompleted())
+    {
+        FPending Done = MoveTemp(*Pending);
+        Pending.Reset();
+        AppliedFor = Done.Checksum;
+        Apply(Done.Task.GetResult(), Done.Recipe, Done.Seed);
+    }
+    // The field rebuilt with different ground: plan again. The old solids stay until then.
+    const AGenerationField* Field = Ground.Get();
+    if (Field && Field->IsBuilt() && (bBuilt || Pending) && Field->Checksum() != PlannedFor)
+        Plan(*Field);
+}
+
+void ABiomeRecipes::Plan(const AGenerationField& Field)
+{
+    biome::Recipe Recipe = BiomeRecipesArt::ToRecipe(Definition());
+    if (!BiomeRecipesArt::UnpackOverrides(ExtraOverrides, Recipe.overrides))
+        UE_LOG(LogTemp, Error, TEXT("BiomeRecipes: %d caller override values are not whole overrides; ignoring them"), ExtraOverrides.Num());
+    const genfield::Field Def = Field.Definition();
+    PlannedFor = Field.Checksum();
+    // A newer plan replaces any pending one; the older task finishes on its own and is dropped.
+    FPending Next;
+    Next.Recipe = Recipe;
+    Next.Seed = Def.seed;
+    Next.Checksum = PlannedFor;
+    Next.Task = UE::Tasks::Launch(
+        UE_SOURCE_LOCATION,
+        [Def, Recipe] { return biome::planArea(Def, Recipe, {0, 0}, {Def.layout.patchesX - 1, Def.layout.patchesY - 1}); },
+        UE::Tasks::ETaskPriority::BackgroundNormal);
+    Pending.Emplace(MoveTemp(Next));
 }
 
 void ABiomeRecipes::AddSolid(const biome::Solid& S)
 {
     const biome::Body& B = S.body;
+    // Horses stand on rocks and logs, and character movement replicates what a horse stands on.
+    // Every peer names a solid the same, from the field it was planned for and its id, and marks
+    // it net-addressable, so a base sent by the server resolves on clients.
+    const FName Name(*FString::Printf(TEXT("BiomeSolid_%08x_%016llx"), uint32(AppliedFor), (unsigned long long)S.id));
     UShapeComponent* Shape = nullptr;
     if (B.kind == biome::Body::Sphere)
     {
-        auto* Sphere = NewObject<USphereComponent>(this);
+        auto* Sphere = NewObject<USphereComponent>(this, Name);
         Sphere->InitSphereRadius(float(B.ex));
         Shape = Sphere;
     }
     else if (B.kind == biome::Body::Box)
     {
-        auto* Box = NewObject<UBoxComponent>(this);
+        auto* Box = NewObject<UBoxComponent>(this, Name);
         Box->InitBoxExtent(FVector(B.ex, B.ey, B.ez));
         Shape = Box;
     }
     else
     {
-        auto* Capsule = NewObject<UCapsuleComponent>(this);
+        auto* Capsule = NewObject<UCapsuleComponent>(this, Name);
         Capsule->InitCapsuleSize(float(B.ex), float(B.ez));
         Shape = Capsule;
     }
+    Shape->SetMobility(EComponentMobility::Static);
     Shape->SetupAttachment(GetRootComponent());
     Shape->SetRelativeLocationAndRotation(FVector(B.x, B.y, B.z), FRotator(0, B.yaw, 0));
     Shape->SetCollisionProfileName(TEXT("BlockAll"));
+    Shape->SetGenerateOverlapEvents(false);
+    Shape->SetNetAddressable();
+    // As in RockCover: ledges and boulders block instead of becoming steps.
+    if (S.layer == biome::Rocks)
+        Shape->CanCharacterStepUpOn = ECB_No;
     // As in the woodland: the gameplay camera passes trunks and logs instead of snapping in front of the horse.
     if (S.layer != biome::Rocks)
         Shape->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
@@ -212,11 +257,11 @@ UHierarchicalInstancedStaticMeshComponent* ABiomeRecipes::Batch(UStaticMesh* Mes
     Instances->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     const bool bTall = Layer == biome::Trees || Layer == biome::Rocks || Layer == biome::Deadwood;
     const float Cull = Layer == biome::Trees ? TreeCull : Layer == biome::Understory ? UnderstoryCull : GroundCull;
-    Instances->SetCullDistances(Cull * 0.8f, Cull);
+    Instances->SetCullDistances(int32(Cull * 0.8f), int32(Cull));
     // Only tall pieces cast shadows, so grass and shrubs never darken the legs.
     Instances->SetCastShadow(bTall);
     Instances->bAffectDistanceFieldLighting = false;
-    Instances->WorldPositionOffsetDisableDistance = WindEnd;
+    Instances->WorldPositionOffsetDisableDistance = int32(WindEnd);
     if (Colour)
     {
         UMaterialInterface* Base =
@@ -232,16 +277,25 @@ UHierarchicalInstancedStaticMeshComponent* ABiomeRecipes::Batch(UStaticMesh* Mes
     return Instances;
 }
 
-void ABiomeRecipes::Build(AGenerationField& Field)
+void ABiomeRecipes::Apply(const std::vector<biome::PatchPlan>& Plans, const biome::Recipe& Recipe, uint64 Seed)
 {
-    if (TActorIterator<AMeadowCover>(GetWorld()) || ARockCover::Find(GetWorld()) || AWoodlandCover::Find(GetWorld()))
+    if (!bBuilt && (TActorIterator<AMeadowCover>(GetWorld()) || ARockCover::Find(GetWorld()) || AWoodlandCover::Find(GetWorld())))
         UE_LOG(LogTemp, Warning, TEXT("BiomeRecipes: MeadowCover, RockCover or WoodlandCover is also enabled; their pieces will overlap the biome's"));
-    biome::Recipe Recipe = BiomeRecipesArt::ToRecipe(Definition());
-    if (!BiomeRecipesArt::UnpackOverrides(ExtraOverrides, Recipe.overrides))
-        UE_LOG(LogTemp, Error, TEXT("BiomeRecipes: %d caller override values are not whole overrides; ignoring them"), ExtraOverrides.Num());
-    const genfield::Field& Def = Field.Definition();
-    const std::vector<biome::PatchPlan> Plans =
-        biome::planArea(Def, Recipe, {0, 0}, {Def.layout.patchesX - 1, Def.layout.patchesY - 1});
+    // A rebuild: the old pieces go only now, in the same frame the new ones arrive.
+    for (UShapeComponent* Old : Solids)
+        if (Old)
+        {
+            // Free the name: a replan for the same field reuses it.
+            Old->Rename(nullptr, nullptr, REN_DontCreateRedirectors | REN_NonTransactional);
+            Old->DestroyComponent();
+        }
+    for (UHierarchicalInstancedStaticMeshComponent* Old : Batches)
+        if (Old)
+            Old->DestroyComponent();
+    Solids.Reset();
+    Batches.Reset();
+    for (int32& C : Counts)
+        C = 0;
     std::vector<biome::Solid> All;
     for (const biome::PatchPlan& Plan : Plans)
     {
@@ -257,7 +311,7 @@ void ABiomeRecipes::Build(AGenerationField& Field)
     // Server and clients alike: a horse must meet the same trunks and boulders everywhere.
     for (const biome::Solid& S : All)
         AddSolid(S);
-    LocalDigest = biome::digest(All, Def.seed);
+    LocalDigest = biome::digest(All, Seed);
     if (HasAuthority())
         ServerDigest = LocalDigest;
 

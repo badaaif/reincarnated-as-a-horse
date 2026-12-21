@@ -290,8 +290,10 @@ inline PatchStones plan(const genfield::Field& f, const Preset& p, genfield::Pat
     // 220 cm bounds every footprint's reach and a ledge may slide 160 cm from its anchor: a piece
     // that hides gravel lies within clusterRadius + 380 of the patch, and the pieces that can beat
     // it lie within another 760.
+    // genfield::candidates returns only anchors inside the asked patch's box, so every anchor within
+    // `margin` of this patch lies in a patch at most ceil(margin / patchSize) away.
     const double margin = p.clusterRadius + 3 * 380 + p.clearance;
-    const int64_t ring = 1 + static_cast<int64_t>(std::ceil(margin / l.patchSize));
+    const int64_t ring = static_cast<int64_t>(std::ceil(margin / l.patchSize));
     std::vector<detail::Anchor> anchors;
     const genfield::Layer layer{detail::kAnchors, p.anchorSpacing, 1.0, 1.0, 0.0};
     const double x0 = l.originX + double(patch.x) * l.patchSize, x1 = x0 + l.patchSize;

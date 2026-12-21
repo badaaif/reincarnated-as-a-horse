@@ -7,11 +7,14 @@
 class AWoodlandCover;
 
 // Two riders gallop along the path, through the gap between the landmark old firs and on toward
-// the hill. Each records the firs it passes by id and must keep its speed through the gap; the
-// watching copy records the peer's ride and only ever fails. The driving copy passes once both
-// rides went through, so one PASS line per client covers both horses.
+// the hill. Each records the firs it passes by id and must keep its speed through the gap. Then
+// each trots back into the old fir on its own side and must stop against the trunk without ever
+// entering it: a client missing that collision fails. The watching copy records the peer's ride
+// and only ever fails. The driving copy passes once both rides went through the gap and stopped at a
+// fir as this client saw them, so one PASS line per client covers both horses.
 //
-//   ./Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe   (with -FieldPatches=2x2, see the README)
+//   ./Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe   (default 2 x 1 field)
+//   ./Tools/WoodlandCover/test-session.sh                                     (2 x 2 field and a late joiner)
 UCLASS()
 class UWoodlandCoverProbe : public UPastureProbe
 {
@@ -21,14 +24,20 @@ protected:
     virtual void Watch(AHorseRunner& Peer, float DeltaTime) override;
 
 private:
-    void Track(const AWoodlandCover& Woods, const AHorseRunner& Horse);
+    // Returns false once it has failed the probe.
+    bool Track(const AWoodlandCover& Woods, const AHorseRunner& Horse, float DeltaTime);
     bool ThroughTheGap() const { return Passed.Num() == 2; }
+    bool StoppedAtFir() const { return bStoppedAtFir; }
 
     float Lane = 0;
     bool bDone = false;
     double PreviousX = TNumericLimits<double>::Lowest();
     double SlowestInGap = TNumericLimits<double>::Max();
     TArray<uint64> Passed;
+    int32 TargetFir = INDEX_NONE;
+    double StillSeconds = 0;
+    double ClosestToFir = TNumericLimits<double>::Max();
+    bool bStoppedAtFir = false;
 };
 
 UCLASS()

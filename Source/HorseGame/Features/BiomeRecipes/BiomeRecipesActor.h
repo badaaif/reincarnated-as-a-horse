@@ -4,6 +4,9 @@
 #include "Features/BiomeRecipes/BiomeRecipes.h"
 #include "Foundation/PastureFeature.h"
 #include "GameFramework/Actor.h"
+#include "Tasks/Task.h"
+
+#include <vector>
 #include "BiomeRecipesActor.generated.h"
 
 class AGenerationField;
@@ -42,8 +45,10 @@ HORSEGAME_API bool UnpackOverrides(const TArray<double>& Values, std::vector<bio
 // One biome on every patch of the generation field: grass, flowers, stones, trees, understory and
 // deadwood from one recipe. The server spawns it and replicates only the recipe's definition.
 // Every peer, the dedicated server included, plans the same solids and builds their collision;
-// rendering peers also draw one instanced batch per mesh. Use it instead of MeadowCover,
-// RockCover and WoodlandCover, not beside them.
+// rendering peers also draw one instanced batch per mesh. Planning runs on a background task from
+// copied inputs; components are made on the game thread. If the field rebuilds with a different
+// checksum, the biome plans again and keeps its old collision until the new one is in place.
+// Use it instead of MeadowCover, RockCover and WoodlandCover, not beside them.
 UCLASS(NotPlaceable)
 class HORSEGAME_API ABiomeRecipes : public AActor
 {
@@ -70,7 +75,10 @@ public:
     static constexpr float GroundCull = 4200, UnderstoryCull = 3500, TreeCull = 6000, WindEnd = 3000;
 
 private:
-    void Build(AGenerationField& Field);
+    // Starts planning for the field as it is now, on a background task.
+    void Plan(const AGenerationField& Field);
+    // Replaces every component with the finished plans. Game thread only.
+    void Apply(const std::vector<biome::PatchPlan>& Plans, const biome::Recipe& Recipe, uint64 Seed);
     void AddSolid(const biome::Solid& Solid);
     UHierarchicalInstancedStaticMeshComponent* Batch(UStaticMesh* Mesh, biome::Layer Layer, const FLinearColor* Colour);
 
@@ -107,6 +115,19 @@ private:
     uint64 LocalDigest = 0;
     bool bWaiting = false;
     bool bBuilt = false;
+    // The field checksum the current or pending plan was made for.
+    uint64 PlannedFor = 0;
+    // The field checksum the components in place were planned for; part of each solid's name.
+    uint64 AppliedFor = 0;
+    TWeakObjectPtr<AGenerationField> Ground;
+    struct FPending
+    {
+        biome::Recipe Recipe;
+        uint64 Seed = 0;
+        uint64 Checksum = 0;
+        UE::Tasks::TTask<std::vector<biome::PatchPlan>> Task;
+    };
+    TOptional<FPending> Pending;
 };
 
 // Opt-in on every process: -PastureFeatures=GenerationField,BiomeRecipes

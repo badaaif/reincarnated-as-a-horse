@@ -49,7 +49,7 @@ public:
 
 private:
     void Build(AGenerationField& Field);
-    void AddSolid(const woods::Footprint& Footprint);
+    void AddSolid(const woods::Item& Item);
     UHierarchicalInstancedStaticMeshComponent* Batch(UStaticMesh* Mesh, float CullEnd, const FLinearColor* Colour);
 
     UPROPERTY(Replicated)
