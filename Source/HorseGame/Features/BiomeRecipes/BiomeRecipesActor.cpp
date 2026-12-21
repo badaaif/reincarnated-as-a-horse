@@ -94,6 +94,26 @@ biome::Recipe BiomeRecipesArt::ToRecipe(const FDefinition& Definition)
     return biome::transect(PresetByIndex(Definition.From), PresetByIndex(Definition.To), Definition.BlendFrom, Definition.BlendTo, Overrides);
 }
 
+TArray<double> BiomeRecipesArt::PackOverrides(const std::vector<biome::Override>& Overrides)
+{
+    TArray<double> Values;
+    for (const biome::Override& O : Overrides)
+        Values.Append({O.u0, O.v0, O.u1, O.v1, O.halfWidth, O.solids ? 1.0 : 0.0, O.understory ? 1.0 : 0.0, O.groundCover ? 1.0 : 0.0});
+    return Values;
+}
+
+bool BiomeRecipesArt::UnpackOverrides(const TArray<double>& Values, std::vector<biome::Override>& Overrides)
+{
+    if (Values.Num() % 8)
+        return false;
+    for (int32 I = 0; I < Values.Num(); I += 8)
+    {
+        const double* V = &Values[I];
+        Overrides.push_back({"Caller" + std::to_string(I / 8), V[0], V[1], V[2], V[3], V[4], V[5] != 0, V[6] != 0, V[7] != 0});
+    }
+    return true;
+}
+
 ABiomeRecipes::ABiomeRecipes()
 {
     bReplicates = true;
@@ -111,6 +131,7 @@ void ABiomeRecipes::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
     DOREPLIFETIME_CONDITION(ABiomeRecipes, BlendFrom, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(ABiomeRecipes, BlendTo, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(ABiomeRecipes, bVista, COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(ABiomeRecipes, ExtraOverrides, COND_InitialOnly);
     DOREPLIFETIME(ABiomeRecipes, ServerDigest);
 }
 
@@ -125,6 +146,11 @@ ABiomeRecipes* ABiomeRecipes::Find(const UWorld* World)
 void ABiomeRecipes::Configure(const BiomeRecipesArt::FDefinition& D)
 {
     From = D.From, To = D.To, BlendFrom = D.BlendFrom, BlendTo = D.BlendTo, bVista = D.bVista;
+}
+
+void ABiomeRecipes::ConfigureOverrides(const std::vector<biome::Override>& Extra)
+{
+    ExtraOverrides = BiomeRecipesArt::PackOverrides(Extra);
 }
 
 void ABiomeRecipes::Tick(float DeltaSeconds)
@@ -210,7 +236,9 @@ void ABiomeRecipes::Build(AGenerationField& Field)
 {
     if (TActorIterator<AMeadowCover>(GetWorld()) || ARockCover::Find(GetWorld()) || AWoodlandCover::Find(GetWorld()))
         UE_LOG(LogTemp, Warning, TEXT("BiomeRecipes: MeadowCover, RockCover or WoodlandCover is also enabled; their pieces will overlap the biome's"));
-    const biome::Recipe Recipe = BiomeRecipesArt::ToRecipe(Definition());
+    biome::Recipe Recipe = BiomeRecipesArt::ToRecipe(Definition());
+    if (!BiomeRecipesArt::UnpackOverrides(ExtraOverrides, Recipe.overrides))
+        UE_LOG(LogTemp, Error, TEXT("BiomeRecipes: %d caller override values are not whole overrides; ignoring them"), ExtraOverrides.Num());
     const genfield::Field& Def = Field.Definition();
     const std::vector<biome::PatchPlan> Plans =
         biome::planArea(Def, Recipe, {0, 0}, {Def.layout.patchesX - 1, Def.layout.patchesY - 1});

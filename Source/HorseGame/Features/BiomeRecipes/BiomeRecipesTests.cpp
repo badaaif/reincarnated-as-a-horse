@@ -73,4 +73,25 @@ bool FBiomeRecipesFlags::RunTest(const FString& Parameters)
               FString(TEXT("/Game/Features/MeadowCover/SM_Meadow_SeedGrass_Dry.SM_Meadow_SeedGrass_Dry")));
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBiomeRecipesCallerOverrides, "HorseGame.BiomeRecipes.CallerOverridesRoundTrip",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FBiomeRecipesCallerOverrides::RunTest(const FString& Parameters)
+{
+    const std::vector<biome::Override> Mine = {{"A", 100, 200, 900, 250, 320, true, true, false}, {"B", 50, 50, 50, 50, 150, true, false, true}};
+    std::vector<biome::Override> Back;
+    TestTrue(TEXT("Unpacks its own packing"), BiomeRecipesArt::UnpackOverrides(BiomeRecipesArt::PackOverrides(Mine), Back));
+    if (!TestEqual(TEXT("Same count"), int32(Back.size()), int32(Mine.size())))
+        return false;
+    for (size_t I = 0; I < Mine.size(); ++I)
+    {
+        const biome::Override &A = Mine[I], &B = Back[I];
+        TestTrue(TEXT("Same corridor and classes"), A.u0 == B.u0 && A.v0 == B.v0 && A.u1 == B.u1 && A.v1 == B.v1 && A.halfWidth == B.halfWidth &&
+                                                         A.solids == B.solids && A.understory == B.understory && A.groundCover == B.groundCover);
+    }
+    std::vector<biome::Override> None;
+    TestFalse(TEXT("Refuses a partial override"), BiomeRecipesArt::UnpackOverrides(TArray<double>{1, 2, 3}, None));
+    return true;
+}
+
 #endif
