@@ -113,4 +113,20 @@ bool FGenerationFieldSection::RunTest(const FString& Parameters)
     TestEqual(TEXT("Glowing vertices"), Glowing, 0);
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGenerationFieldLayout, "HorseGame.GenerationField.CallerLayoutRoundTrips",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGenerationFieldLayout::RunTest(const FString& Parameters)
+{
+    genfield::Layout Mine;
+    Mine.originX = -4800, Mine.originY = -4500, Mine.hillX = 5700, Mine.hillRadius = 1700, Mine.pathBend = 1800, Mine.relief = 6;
+    genfield::Layout Back;
+    TestTrue(TEXT("Unpacks its own packing"), GenerationFieldMesh::UnpackLayout(GenerationFieldMesh::PackLayout(Mine), Back));
+    TestTrue(TEXT("Every value survives"), GenerationFieldMesh::PackLayout(Back) == GenerationFieldMesh::PackLayout(Mine));
+    TestFalse(TEXT("Refuses a short array"), GenerationFieldMesh::UnpackLayout(TArray<double>{1, 2, 3}, Back));
+    TestFalse(TEXT("A caller layout differs from the default"),
+              GenerationFieldMesh::PackLayout(Mine) == GenerationFieldMesh::PackLayout(genfield::Layout()));
+    return true;
+}
+
 #endif
