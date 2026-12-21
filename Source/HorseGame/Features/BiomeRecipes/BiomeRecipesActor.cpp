@@ -16,6 +16,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Net/UnrealNetwork.h"
+#include <map>
 
 namespace
 {
@@ -24,8 +25,31 @@ const TCHAR* const BiomePresetNames[] = {TEXT("AlpineMeadow"), TEXT("PineForest"
 UStaticMesh* BiomeLoadMesh(const TCHAR* Path) { return LoadObject<UStaticMesh>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet); }
 } // namespace
 
+namespace
+{
+// std::map, not TMap: a preset holds std::string and std::vector, which TMap would move with memcpy.
+std::map<uint8, biome::Preset>& BiomeRegisteredPresets()
+{
+    static std::map<uint8, biome::Preset> Presets;
+    return Presets;
+}
+} // namespace
+
+void BiomeRecipesArt::RegisterPreset(uint8 Index, const biome::Preset& Preset)
+{
+    if (Index < 3 || Index == NoPreset)
+    {
+        UE_LOG(LogTemp, Error, TEXT("BiomeRecipes: preset index %d is reserved"), Index);
+        return;
+    }
+    BiomeRegisteredPresets()[Index] = Preset;
+}
+
 biome::Preset BiomeRecipesArt::PresetByIndex(uint8 Index)
 {
+    if (Index >= 3)
+        if (const auto Found = BiomeRegisteredPresets().find(Index); Found != BiomeRegisteredPresets().end())
+            return Found->second;
     return Index == 1 ? biome::pineForest() : Index == 2 ? biome::dryGrassland() : biome::alpineMeadow();
 }
 
