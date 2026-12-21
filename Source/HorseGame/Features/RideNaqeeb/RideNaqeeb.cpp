@@ -5,6 +5,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/MaterialInterface.h"
@@ -20,7 +21,9 @@ URideNaqeebFeature::URideNaqeebFeature()
 {
     bEnabledByDefault = true;
     static ConstructorHelpers::FObjectFinder<USkeletalMesh> Naqeeb(TEXT("/Game/Features/RideNaqeeb/Naqeeb.Naqeeb"));
-    Model = Naqeeb.Object;
+    ClassicModel = Naqeeb.Object;
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Bay(TEXT("/Game/Features/RideNaqeeb/NaqeebBay.NaqeebBay"));
+    Model = Bay.Object;
     for (const TCHAR* Name : {TEXT("Walk"), TEXT("Trot"), TEXT("Canter"), TEXT("Gallop"), TEXT("Jump")})
     {
         const FString Path = FString::Printf(TEXT("/Game/Features/RideNaqeeb/%s.%s"), Name, Name);
@@ -48,17 +51,30 @@ void URideNaqeebFeature::HorseReady(AHorseRunner& Horse)
     if (Rim)
         Mesh->SetOverlayMaterial(Rim);
     Mesh->RegisterComponent();
+    Horse.MovementModeChangedDelegate.AddDynamic(Mesh, &UNaqeebMesh::MovementChanged);
+    Horse.GaitSelected.AddWeakLambda(Mesh, [Mesh](EHorseGait Gait)
+    {
+        // Bound latency even under sustained key spam. Preserve the newest choice.
+        if (Mesh->GaitCues.Num() == 8)
+            Mesh->GaitCues.RemoveAt(0);
+        Mesh->GaitCues.Add(int32(Gait));
+    });
     Horse.GetPlaceholder()->SetVisibility(false);
     auto* Boom = Horse.GetBoom();
     Boom->TargetArmLength = 570;
     Boom->TargetOffset.Z = BoomHeight;
     Boom->SetRelativeRotation(FRotator(-16, 28, 0));
-    // The camera trails a little at speed and eases through turns.
-    Boom->bEnableCameraLag = true;
-    Boom->CameraLagSpeed = 9;
-    Boom->CameraLagMaxDistance = 120;
-    Boom->bEnableCameraRotationLag = true;
-    Boom->CameraRotationLagSpeed = 6;
+    Mesh->AddTickPrerequisiteComponent(Horse.GetCharacterMovement());
+    Boom->AddTickPrerequisiteComponent(Mesh);
+    Boom->ProbeSize = 22;
+    // We sweep the final socket (including lag and dip) using complex scenery.
+    Boom->bDoCollisionTest = false;
+}
+
+void UNaqeebMesh::MovementChanged(ACharacter* Character, EMovementMode Previous, uint8 PreviousCustomMode)
+{
+    // A long frame can already be descending by the first pose sample.
+    bTookOff |= Previous != MOVE_Falling && Character->GetCharacterMovement()->IsFalling() && Character->GetVelocity().Z > 0;
 }
 
 void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponentTickFunction* Tick)
@@ -72,100 +88,149 @@ void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponen
     float Position = 0;
     float Height = 0;
     const bool bFalling = Movement->IsFalling() && Movement->JumpZVelocity > 0;
+    const float Z = Horse->GetActorLocation().Z;
+    const float Rising = Velocity.Z;
     if (bFalling)
     {
-        // Match the authored airborne frames to the capsule's vertical velocity,
+        // Match the authored airborne frames to the capsule's height and vertical velocity,
         // including peers that first become visible partway through a jump.
-        const float Launch = Movement->JumpZVelocity;
-        const float T = FMath::Clamp((Launch - Velocity.Z) / (2 * Launch), 0., 1.);
+        const float Authored = Movement->JumpZVelocity;
+        const float Gravity = FMath::Max(1.f, -Movement->GetGravityZ());
+        if (!bKnowTakeoff)
+        {
+            // First seen in the air: assume an ordinary jump from a floor below.
+            TakeoffZ = Z - FMath::Max(0.f, Authored * Authored - Rising * Rising) / (2 * Gravity);
+            bKnowTakeoff = true;
+        }
+        // Launch speed of the symmetric arc through this height and velocity. It stays at the
+        // authored speed for an ordinary jump and rises after a boost in the air (SpinJump).
+        const float Launch = FMath::Max(Authored, FMath::Sqrt(FMath::Max(0.f, Rising * Rising + 2 * Gravity * (Z - TakeoffZ))));
+        // Never step back through the takeoff frames when a boost lengthens the arc.
+        AirT = FMath::Max(Impact.Air ? AirT : 0.f, FMath::Clamp((Launch - Rising) / (2 * Launch), 0.f, 1.f));
         Want = Jump;
-        Position = (4 + 23 * T) / 30;
-        // The Blender pelvis already follows a ballistic arc.
-        Height = 2 * Launch * Launch * T * (1 - T) / FMath::Max(1.f, -Movement->GetGravityZ());
+        Position = (4 + 23 * AirT) / 30;
+        // The Blender pelvis already follows the authored arc. The capsule carries any extra height.
+        Height = 2 * Authored * Authored * AirT * (1 - AirT) / Gravity;
     }
-    else if (Speed > 1)
+    else
+    {
+        TakeoffZ = Z;
+        bKnowTakeoff = true;
+    }
+    if (!bFalling && Speed > 1)
     {
         Want = Feature->Clips[static_cast<int32>(Horse->Gait)];
-        const float Stride = AHorseRunner::GaitSpeed(Horse->Gait) * Want->GetPlayLength();
-        Phase = FMath::Frac(Phase + Speed * Delta / Stride);
+        const float Rate = Riding::FBlend::PlayRate(Speed, AHorseRunner::GaitSpeed(Horse->Gait));
+        Phase = FMath::Frac(Phase + Rate * Delta / Want->GetPlayLength());
         Position = Phase * Want->GetPlayLength();
     }
-    if (Want != Clip)
-    {
-        // Crossfade gaits. Short blends around the jump keep takeoff and landing crisp.
-        FadeLength = Want == Jump || Clip == Jump ? .12f : .3f;
-        Previous = Clip;
-        PreviousTime = Time;
-        Clip = Want;
-        Fade = 0;
-    }
-    Fade = FMath::Min(1.f, Fade + Delta / FadeLength);
+    Clip = Want;
     Time = Position;
-    // Keep a fading gait in step with the one replacing it.
-    if (Previous && Previous != Jump)
-        PreviousTime = Phase * Previous->GetPlayLength();
+    Blend.Step(bFalling ? 4 : Want ? int32(Horse->Gait) : 5, Delta, Time, Height);
     Feel(*Horse, Delta, bFalling, Speed);
-    SetRelativeLocation(FVector(0, 0, -Horse->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Height));
+    const float Feet = Horse->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+    SetRelativeLocation(FVector(0, 0, -Feet - Blend.Offset() * GetRelativeScale3D().Z));
     if (auto* Anim = Cast<UNaqeebAnim>(GetAnimInstance()))
-        Anim->Pose = {Previous, PreviousTime, Clip, Time, FMath::SmoothStep(0.f, 1.f, Fade), Swing, Lift};
+    {
+        auto& Pose = Anim->Pose;
+        for (int32 I = 0; I < 5; ++I)
+        {
+            Pose.Clips[I] = Feature->Clips[I];
+            Pose.Times[I] = I == 4 ? Blend.JumpTime : Phase * Pose.Clips[I]->GetPlayLength();
+        }
+        FMemory::Memcpy(Pose.Weights, Blend.Weights, sizeof(Pose.Weights));
+        Pose.TailSwing = Swing.Value;
+        Pose.TailLift = Lift + Cue;
+        Pose.HeadSpin = HeadSpin;
+    }
     Super::TickComponent(Delta, TickType, Tick);
 }
 
 void UNaqeebMesh::Feel(AHorseRunner& Horse, float Delta, bool bFalling, float Speed)
 {
     const auto* Movement = Horse.GetCharacterMovement();
-    const float Yaw = Horse.GetActorRotation().Yaw;
-    if (bFirstTick)
+    const double Yaw = Horse.GetActorRotation().Yaw;
+    const double Turn = FMath::FindDeltaAngleDegrees(Follow.LastYaw, Yaw);
+    const bool Reduced = Riding::ReducedMotion();
+    const bool Cut = Follow.Step(Horse.GetActorLocation(), Yaw, Delta, Reduced);
+    if (Cut)
     {
-        LastYaw = Yaw;
-        bFirstTick = false;
+        Swing = {};
+        Impact = {};
+        Impact.Air = bFalling;
+        Roll = Pitch = Lift = Cue = 0;
+        Fov = 90;
     }
-    const float YawRate = FMath::FindDeltaAngleDegrees(LastYaw, Yaw) / FMath::Max(Delta, 1e-3f);
-    LastYaw = Yaw;
+    const float YawRate = Cut ? 0 : Turn / FMath::Max(Delta, 1.e-5f);
     const float Pace = FMath::Clamp(Speed / AHorseRunner::GaitSpeed(EHorseGait::Gallop), 0.f, 1.f);
-
-    // Lean into turns, more at speed, and follow the slope underfoot.
-    Roll = FMath::FInterpTo(Roll, bFalling ? 0 : FMath::Clamp(YawRate * Pace * 0.1f, -13.f, 13.f), Delta, 5);
+    Roll = Riding::Ease(Roll, bFalling ? 0 : FMath::Clamp(YawRate * Pace * .1f, -13.f, 13.f), 5, Delta);
     float Ground = 0;
     if (!bFalling && Movement->CurrentFloor.IsWalkableFloor())
     {
         const float Rise = FVector::DotProduct(Movement->CurrentFloor.HitResult.ImpactNormal, Horse.GetActorForwardVector());
         Ground = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Rise, -1.f, 1.f)));
     }
-    Pitch = FMath::FInterpTo(Pitch, Ground, Delta, 6);
-
-    // Stretch on takeoff, squash on landing, then settle.
-    const bool bLanded = !bFalling && bWasFalling;
-    if (bFalling && !bWasFalling)
-        SquashSpeed += 0.9f;
-    if (bLanded)
-    {
-        SquashSpeed -= 1.4f;
-        DipSpeed -= 170;
-    }
-    bWasFalling = bFalling;
-    SquashSpeed += (-170.f * Squash - 14.f * SquashSpeed) * Delta;
-    Squash = FMath::Clamp(Squash + SquashSpeed * Delta, -0.12f, 0.1f);
+    Pitch = Riding::Ease(Pitch, Ground, 6, Delta);
+    Impact.Step(Delta, bFalling, Horse.GetVelocity().Z, bTookOff && !Cut);
+    bTookOff = false;
+    const float Squash = Impact.Squash.Value;
     SetRelativeScale3D(FVector(1 - Squash * .5f, 1 - Squash * .5f, 1 + Squash));
     const FQuat Lean = FQuat(FVector::ForwardVector, FMath::DegreesToRadians(-Roll)) *
                        FQuat(FVector::RightVector, FMath::DegreesToRadians(Pitch));
     SetRelativeRotation(Lean * FRotator(0, 180, 0).Quaternion());
 
-    // The tail trails turns, lifts with speed and swishes while standing.
-    const float Seconds = GetWorld()->GetTimeSeconds();
-    const float SwingTarget = FMath::Clamp(-YawRate * 0.12f, -25.f, 25.f) + 7 * (1 - Pace) * FMath::Sin(Seconds * 1.7f);
-    SwingSpeed += (-60.f * (Swing - SwingTarget) - 8.f * SwingSpeed) * Delta;
-    Swing += SwingSpeed * Delta;
+    // A single swish on returning to idle, then leave the tail at exact rest.
+    if (!Cut && bMoving && Speed <= 1 && !bFalling)
+        Swing.Velocity = 110;
+    bMoving = Speed > 1;
+    Swing.Step(Delta, FMath::Clamp(-YawRate * .12f, -25.f, 25.f), 60, 8);
     const float Bounce = 5 * Pace * FMath::Sin(Phase * 4 * UE_PI);
-    Lift = FMath::FInterpTo(Lift, bFalling ? 26 : 22 * Pace * Pace + Bounce, Delta, 4);
+    Lift = Riding::Ease(Lift, bFalling ? 26 : 22 * Pace * Pace + Bounce, 4, Delta);
+    if (!GaitCues.IsEmpty())
+    {
+        Cue = Riding::GaitLift(GaitCues[0]);
+        GaitCues.RemoveAt(0);
+    }
+    else
+        Cue = Riding::GaitCue(LastGait, int32(Horse.Gait), Cue, Delta);
+    LastGait = int32(Horse.Gait);
 
     if (!Horse.IsLocallyControlled())
         return;
-    // Widen the view at a gallop and dip the camera on landing.
-    DipSpeed += (-60.f * Dip - 10.f * DipSpeed) * Delta;
-    Dip += DipSpeed * Delta;
-    Horse.GetBoom()->TargetOffset.Z = BoomHeight + Dip;
-    Fov = FMath::FInterpTo(Fov, 90 + 9 * FMath::SmoothStep(0.55f, 1.f, Pace), Delta, 2.5f);
+    Fov = Reduced ? 90 : Riding::Ease(Fov, 90 + 9 * FMath::SmoothStep(.55f, 1.f, Pace), 2.5f, Delta);
     if (auto* Camera = Horse.FindComponentByClass<UCameraComponent>())
         Camera->SetFieldOfView(Fov);
+
+    PositionCamera(Horse, Follow, Reduced ? 0 : Impact.Dip.Value, Delta);
+}
+
+void UNaqeebMesh::PositionCamera(AHorseRunner& Horse, Riding::FFollow& State, float Dip, float Delta)
+{
+    auto* Boom = Horse.GetBoom();
+    Boom->SetRelativeRotation(FRotator(-16, 28 + State.YawOffset, 0));
+    const FQuat Rotation = Boom->GetComponentQuat();
+    FVector Origin = Boom->GetComponentLocation() + Boom->TargetOffset;
+    const FVector Arm = -Rotation.GetForwardVector() * Boom->TargetArmLength;
+    const FVector Ray = Arm + State.Offset + FVector(0, 0, Dip);
+    // A wider sweep anticipates the edge of a trunk or a cabin. Never
+    // interpolate through the inner safety sphere, even on a camera cut.
+    auto Sweep = [&](float Radius)
+    {
+        FHitResult Hit;
+        Horse.GetWorld()->SweepSingleByChannel(Hit, Origin, Origin + Ray, FQuat::Identity, ECC_Camera,
+            FCollisionShape::MakeSphere(Radius), FCollisionQueryParams(SCENE_QUERY_STAT(RidingCamera), true, &Horse));
+        return Hit;
+    };
+    const FVector Pivot = Origin;
+    FHitResult Safe = Sweep(Boom->ProbeSize);
+    // Camera-only scenery can enclose the pivot. Resolve the sphere first,
+    // then check the entire displaced path again, including on a cut.
+    for (int I = 0; I < 4 && Safe.bStartPenetrating; ++I)
+    {
+        Origin += Safe.Normal * (Safe.PenetrationDepth + .1);
+        Safe = Sweep(Boom->ProbeSize);
+    }
+    const float Approach = FMath::Max(.25f, Sweep(Boom->ProbeSize + 75).Time);
+    const float Reach = State.Limit(Safe.Time, Delta, Approach);
+    Boom->SocketOffset = Rotation.UnrotateVector(Origin - Pivot + Ray * Reach - Arm);
 }

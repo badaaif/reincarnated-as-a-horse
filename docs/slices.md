@@ -31,9 +31,11 @@ Each slice owns one folder per kind of file, named after the slice in PascalCase
 | Slice | Source | Content | Feature name |
 | --- | --- | --- | --- |
 | Ride Naqeeb | `Source/HorseGame/Features/RideNaqeeb/` | `Content/Features/RideNaqeeb/` | `RideNaqeeb` |
+| Horse styles | `Source/HorseGame/Features/HorseStyles/` | `Content/Features/HorseStyles/` | `HorseStyles` |
 | Place a rail | `Source/HorseGame/Features/RailPlacement/` | `Content/Features/RailPlacement/` | `RailPlacement` |
 | Clear a rail | `Source/HorseGame/Features/RailScoring/` | `Content/Features/RailScoring/` | `RailScoring` |
 | Find the jump | `Source/HorseGame/Features/FindTheJump/` | `Content/Features/FindTheJump/` | `FindTheJump` |
+| Spin jump | `Source/HorseGame/Features/SpinJump/` | none | `SpinJump` |
 
 The foundation owns shared runtime files including `Pasture.h`, `Pasture.cpp`, `Foundation/`, `Features/RailFixture/`, `Config/`, the `.uproject`, `HorseGame.Build.cs` and `Tools/*.sh`. Coordinate shared changes with the integrator and land them separately. Give each shared map or Blueprint one editor at a time. Use a private test level while a dependency is pending.
 
@@ -42,7 +44,9 @@ Check existing bindings before choosing an input. Coordinate new shared bindings
 | Keys | Owner |
 | --- | --- |
 | W A S D, 1–4, Space | Movement (foundation) |
+| Space, second tap within 0.3 s of a jump | Spin jump (high jump) |
 | C | Ride Naqeeb (camera) |
+| H, J, K, L | Horse styles (wardrobe slots) |
 | E, Q, R | Place a rail (place, remove, rotate) |
 
 ## Attach to the game
@@ -67,7 +71,7 @@ public:
 - **Enable a feature.** While developing, pass the same flag to the server and clients. For example, `-PastureFeatures=RailFixture,RailPlacement` enables the fixed rail and the example slice. The name drops the class's leading `U` and trailing `Feature`. Set `bEnabledByDefault = true` in the constructor when ready for normal play. Test that configuration too. Keep test probes opt-in.
 - **Arena-wide setup** goes in `OnWorldBeginPlay`. Spawn replicated actors there when `World.GetNetMode() != NM_Client`, as [RailFixture.cpp](../Source/HorseGame/Features/RailFixture/RailFixture.cpp) does.
 - **Per-horse behaviour** goes in a component added from `HorseReady`. Use `AddReplicatedComponent` for anything with Server RPCs or replicated state. Add a plain component with `NewObject` and `RegisterComponent` for client-only visuals.
-- **Movement and gait** are read-only for slices: `Horse.Gait`, `Horse.GetVelocity()`, `Horse.GetCharacterMovement()->IsFalling()` and `AHorseRunner::GaitSpeed`. Ride Naqeeb may hide `Horse.GetPlaceholder()` and tune `Horse.GetBoom()`.
+- **Movement and gait** are read-only for slices: `Horse.Gait`, `Horse.GetVelocity()`, `Horse.GetCharacterMovement()->IsFalling()` and `AHorseRunner::GaitSpeed`. Ride Naqeeb may hide `Horse.GetPlaceholder()` and tune `Horse.GetBoom()`. Spin jump may launch its own horse upward once per jump, on the rider and the server together.
 
 ## Use the rail fixture
 
