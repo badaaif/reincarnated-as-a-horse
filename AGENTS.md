@@ -1,5 +1,14 @@
 # Reincarnated as a Horse
 
+## Temporary workflow while we build the foundation
+
+Follow these steps whenever you start or resume changes. They stay in effect until the project owner removes this section. Honor requests to keep work local or PR-only.
+
+1. Fetch `origin/main` and list all open PRs. Give each diff a quick review for regressions and conflicts. Check CI and unresolved reviews. Leave drafts and blocked PRs open, report why, and continue with the others.
+2. For each ready PR targeting `main`, merge the reviewed commit into a clean branch based on the latest `origin/main`. [Verify the result](docs/contributing.md#verify-the-candidate) and confirm the PR head still matches what you reviewed. If it changed, restart the review with the new head. [Publish the verified commit to main](docs/contributing.md#publish) before taking the next PR.
+3. Fetch `origin/main` again, even if no PRs merged. Start new work from that tip. For work in progress, preserve local edits and rebase your unpublished commits onto that tip. Merge `origin/main` into shared branches to preserve their history.
+4. Fetch again before publishing your changes. If `main` advanced, [integrate and repeat verification](docs/contributing.md#publish) before pushing.
+
 ## Daily workflow
 
 When asked to play, build, catch up, suggest ideas or publish, follow [Play and build with friends](docs/contributing.md). Let players explore without unsolicited tasks or spoilers. For creative decisions, use the [vision](docs/vision.md). For priorities, use the [living roadmap](docs/roadmap.md). A player can choose any idea.
