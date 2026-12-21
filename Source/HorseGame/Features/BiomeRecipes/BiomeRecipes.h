@@ -428,15 +428,28 @@ struct Piece
 
 inline Footprint circle(double x, double y, double r) { return {false, x, y, r, 0, 0, 0}; }
 
+// Both presets of a transect draw ids from the same cells, so inside the blend a stone or tree from
+// each could share one. Ids name collision components on every peer, so the `to` preset's ids are
+// remixed; a single preset keeps the planners' ids unchanged.
+inline uint64_t presetId(uint64_t id, uint8_t preset)
+{
+    if (!preset)
+        return id;
+    uint64_t z = id ^ 0x6A09E667F3BCC909ull;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+}
+
 inline void addStones(const rocks::PatchStones& stones, uint8_t preset, std::vector<Piece>& out)
 {
     for (const rocks::Stone& s : stones.stones)
     {
         Piece p;
-        p.id = s.id, p.group = s.cluster;
+        p.id = presetId(s.id, preset), p.group = presetId(s.cluster, preset);
         p.source = Source::Rocks, p.kind = s.shape, p.preset = preset, p.owner = s.owner;
         p.variant = uint8_t(s.mineral | (s.worn ? 4 : 0) | (s.mossy ? 8 : 0));
-        p.at = {s.id, s.x, s.y, s.z, s.yaw, {s.scale[0], s.scale[1], s.scale[2]}};
+        p.at = {p.id, s.x, s.y, s.z, s.yaw, {s.scale[0], s.scale[1], s.scale[2]}};
         p.solid = s.collision == rocks::Collision::Solid;
         p.layer = p.solid ? Rocks : Stones;
         const rocks::Footprint& fp = s.footprint;
@@ -455,9 +468,9 @@ inline void addWoods(const genfield::Field& f, const woods::Preset& w, const woo
     for (const woods::Item& i : got.items)
     {
         Piece p;
-        p.id = p.group = i.id;
+        p.id = p.group = presetId(i.id, preset);
         p.source = Source::Woods, p.kind = i.kind, p.variant = uint8_t(w.tint), p.preset = preset, p.owner = got.patch;
-        p.at = {i.id, i.x, i.y, i.z, i.yaw, {i.scale, i.scale, i.scale}};
+        p.at = {p.id, i.x, i.y, i.z, i.yaw, {i.scale, i.scale, i.scale}};
         const bool tree = i.kind < woods::kTreeKinds &&
                           genfield::key(f, treeLayer, int64_t(std::floor(i.x / w.treeCell)), int64_t(std::floor(i.y / w.treeCell))) == i.id;
         p.layer = i.kind == woods::Stump || i.kind == woods::FallenLog ? Deadwood : tree ? Trees : Understory;
@@ -484,11 +497,11 @@ inline void addMeadow(const meadow::PatchCover& got, bool dry, uint8_t preset, s
         for (const meadow::Instance& i : got.clumps[k])
         {
             Piece p;
-            p.id = p.group = i.id;
+            p.id = p.group = presetId(i.id, preset);
             p.source = Source::Meadow, p.kind = uint8_t(k), p.variant = uint8_t(k < meadow::kGrassClumps && dry ? 1 : 0);
             p.preset = preset, p.owner = got.patch;
             p.layer = k < meadow::kGrassClumps ? Grass : Flowers;
-            p.at = {i.id, i.x, i.y, i.z, i.yaw, {i.scale, i.scale, i.scale}};
+            p.at = {p.id, i.x, i.y, i.z, i.yaw, {i.scale, i.scale, i.scale}};
             out.push_back(p);
         }
 }
