@@ -33,12 +33,34 @@ public:
 UENUM(BlueprintType)
 enum class EHorseGait : uint8 { Walk, Trot, Canter, Gallop };
 
+struct FRidingJumpBuffer
+{
+    // A press is sampled after this frame's input interval but before its
+    // movement. Both the press-to-poll and press-to-landing intervals must fit.
+    float InputLeft = 0, MovementLeft = 0;
+    bool Consume(bool Pressed, bool Grounded, float Dt)
+    {
+        if (Pressed)
+            InputLeft = MovementLeft = .15f;
+        else
+            InputLeft = FMath::Max(0.f, InputLeft - Dt);
+        if (!Grounded)
+        {
+            MovementLeft = FMath::Max(0.f, MovementLeft - Dt);
+            return false;
+        }
+        const bool Queued = FMath::Min(InputLeft, MovementLeft) > UE_SMALL_NUMBER;
+        InputLeft = MovementLeft = 0;
+        return Queued;
+    }
+};
+
 UCLASS()
 class HORSEGAME_API AHorseRunner : public ACharacter
 {
     GENERATED_BODY()
 public:
-    AHorseRunner();
+    AHorseRunner(const FObjectInitializer& Initializer);
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -47,18 +69,22 @@ public:
     EHorseGait Gait = EHorseGait::Walk;
 
     // Asks the server for a gait, as the 1-4 keys do. Call on the owning client.
-    void RequestGait(EHorseGait Requested) { ServerSetGait(Requested); }
+    void RequestGait(EHorseGait Requested);
 
     // Maximum ground speed of a gait in Unreal units per second.
     static float GaitSpeed(EHorseGait Gait);
+
+    // Input edges are local. Movement replay and replication update state only.
+    DECLARE_MULTICAST_DELEGATE_OneParam(FGaitSelected, EHorseGait);
+    FGaitSelected GaitSelected;
 
     // Visual integration points for Ride Naqeeb. Gameplay never reads these.
     USpringArmComponent* GetBoom() const { return Boom; }
     UStaticMeshComponent* GetPlaceholder() const { return Placeholder; }
 
 private:
-    UFUNCTION(Server, Reliable)
-    void ServerSetGait(EHorseGait Requested);
+    FRidingJumpBuffer JumpBuffer;
+    bool bReleaseBufferedJump = false;
 
     UFUNCTION()
     void ApplyGait();
