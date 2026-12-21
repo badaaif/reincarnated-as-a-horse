@@ -84,6 +84,14 @@ Every rail is an `ARailFixture` ([RailFixture.h](../Source/HorseGame/Features/Ra
 - **Marking a destination.** Place an `ARailFixture` at the end of the trail in the test level.
 - **Jumpable at a gallop.** With the current capsule and jump, a galloping horse clears the rail when it takes off between 4.7 m and 2 m before the rail. `HorseGame.RailFixture.JumpableAtGallop` checks this against the horse's defaults, and `RailJumpProbe` and `RailBlockProbe` prove that both clients see a clean jump and a blocked horse. Raise any change to the capsule, jump or gait speeds with the foundation owner, because it moves this window.
 
+## Sample the generation field
+
+World-generation modules (ground cover, rocks, trees, biome rules and light) read the [generation field](../Tools/GenerationField/README.md) instead of editing a map. It owns `Source/HorseGame/Features/GenerationField/` and `Tools/GenerationField/`, and adds the opt-in features `GenerationField`, `FieldMarkers` and `GenerationFieldProbe`. `-PastureFeatures=GenerationField` builds two seeded 10 × 10 m patches with a hill, a path and a keep-out area 10 m ahead of the arena starts.
+
+- **Read the field.** Call `AGenerationField::Find(World)->WhenBuilt(...)` on each peer. Ask `genfield::candidates` for one patch at a time with your own `genfield::layerId("YourLayer")`. Copy the example in [FieldMarkers.cpp](../Source/HorseGame/Features/GenerationField/FieldMarkers.cpp).
+- **Keep your layer in your slice.** Put its code in your own feature folder. Derive what it places from the replicated seed on every peer rather than replicating each object.
+- **Test on the fixture.** Run `./Tools/GenerationField/build.sh` offline and `./Tools/test-server.sh GenerationField GenerationFieldProbe` with your feature added.
+
 ## Build a separate level
 
 The built-in arena (floor, walls, sun and player starts) appears only in the default `/Engine/Maps/Entry` map. A level such as `Content/Features/FindTheJump/TrailTest` brings its own ground, light and at least two Player Start actors. Run it on the server with:
