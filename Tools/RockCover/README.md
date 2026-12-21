@@ -83,8 +83,10 @@ In the engine:
 ./Tools/server.sh join 127.0.0.1:7777 -PastureFeatures=GenerationField,RockCover
 ```
 
-`RockCover` must be enabled on the server, because solid stones block horses there. For the [rendered gameplay check](../../docs/contributing.md#rendered-gameplay-check), use the generation field's capture commands with `RockCover,RockCoverProbe` added on every process. Both horses then ride over the gravel and stop at the boulder.
+`RockCover` must be enabled on the server. The server spawns one replicated cover and sends its preset once (`-RockPreset=Bank|Meadow`, default Bank), so every client builds the server's stones whether or not it lists the feature. Solid stones are static, named from their stable ids and net-addressable, so a horse resting on one resolves the same base on every peer. They can't be stepped onto, so a low ledge edge stops a horse instead of lifting it. For the [rendered gameplay check](../../docs/contributing.md#rendered-gameplay-check), use the generation field's capture commands with `RockCover,RockCoverProbe` added on every process. Both horses then gallop along the track and stop at the boulder.
+
+The probe doesn't measure gravel: test clients run with `-nullrhi` and draw none. `HorseGame.RockCover.BatchesNeverCollide` checks instead that every drawn batch is built with no collision, through the same function the adapter uses.
 
 ## Budget
 
-On seed 73 the two patches hold 183 stones: 118 pebbles, 56 cobbles, 5 slabs, 3 boulders and 1 ledge. That is about 1,800 triangles in at most 48 instanced batches. Four solid stones each add one simple shape on every peer. Over 200 seeds the average is 174 stones, 3.3 boulders and 0.5 ledges per fixture. Nothing ticks after the build.
+On seed 73 the two patches hold 183 stones: 118 pebbles, 56 cobbles, 5 slabs, 3 boulders and 1 ledge. That is about 2,950 triangles (the mean face counts of `rocks.py`'s meshes, as `build.sh` prints) in at most 48 instanced batches. Four solid stones each add one simple shape on every peer. Over 200 seeds the average is 174 stones, 3.3 boulders and 0.5 ledges per fixture. Nothing ticks after the build.

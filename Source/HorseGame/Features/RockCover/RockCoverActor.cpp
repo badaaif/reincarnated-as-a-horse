@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SphereComponent.h"
+#include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -12,6 +13,9 @@
 #include "GameFramework/PlayerState.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Net/UnrealNetwork.h"
 #include "Pasture.h"
 
 FString RockCoverArt::MeshPath(const rocks::Stone& Stone)
@@ -39,12 +43,68 @@ FTransform RockCoverArt::CollisionTransform(const rocks::Stone& Stone, FVector& 
     return FTransform(FRotator::ZeroRotator, FVector(Stone.x, Stone.y, Stone.z + F.height - F.radius));
 }
 
+void RockCoverArt::ConfigureSolid(UShapeComponent& Shape)
+{
+    Shape.SetMobility(EComponentMobility::Static);
+    Shape.SetCollisionProfileName(TEXT("BlockAll"));
+    Shape.SetGenerateOverlapEvents(false);
+    // Ledge edges and small boulders can sit below a horse's step height; it must stop, not climb.
+    Shape.CanCharacterStepUpOn = ECB_No;
+    Shape.SetHiddenInGame(true);
+}
+
+void RockCoverArt::ConfigureBatch(UInstancedStaticMeshComponent& Batch)
+{
+    Batch.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Batch.SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+    Batch.SetGenerateOverlapEvents(false);
+    Batch.SetCanEverAffectNavigation(false);
+    Batch.CanCharacterStepUpOn = ECB_No;
+}
+
+rocks::Preset RockCoverArt::PresetOf(uint8 Id)
+{
+    return Id == 1 ? rocks::meadow() : rocks::bank();
+}
+
+uint8 RockCoverArt::PresetFromCommandLine(const TCHAR* CommandLine)
+{
+    FString Name;
+    if (FParse::Value(CommandLine, TEXT("RockPreset="), Name) && Name.Equals(TEXT("Meadow"), ESearchCase::IgnoreCase))
+        return 1;
+    return 0;
+}
+
 ARockCover::ARockCover()
 {
-    bReplicates = false;
+    bReplicates = true;
+    bAlwaysRelevant = true;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickInterval = 0.25f;
-    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Origin")));
+    // Static, so the solid stones under it can be static and resolve as movement bases.
+    USceneComponent* Origin = CreateDefaultSubobject<USceneComponent>(TEXT("Origin"));
+    Origin->SetMobility(EComponentMobility::Static);
+    SetRootComponent(Origin);
+}
+
+void ARockCover::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME_CONDITION(ARockCover, PresetId, COND_InitialOnly);
+}
+
+void ARockCover::BeginPlay()
+{
+    // A client receives the initial preset before BeginPlay, so both sides read it here.
+    Settings = RockCoverArt::PresetOf(PresetId);
+    Super::BeginPlay();
+}
+
+void ARockCover::OnRep_PresetId()
+{
+    Settings = RockCoverArt::PresetOf(PresetId);
+    if (bBuilt)
+        UE_LOG(LogTemp, Error, TEXT("RockCover preset %d arrived after the stones were built"), int32(PresetId));
 }
 
 ARockCover* ARockCover::Find(const UWorld* World)
@@ -96,23 +156,26 @@ void ARockCover::Build(AGenerationField& Field)
         FVector Extent;
         float Radius;
         const FTransform At = RockCoverArt::CollisionTransform(S, Extent, Radius);
+        // Named from the stone's id, the same on every peer, so a horse standing on it replicates a
+        // base the others can resolve.
+        const FName Name(*FString::Printf(TEXT("Rock_%016llx"), static_cast<unsigned long long>(S.id)));
         UShapeComponent* Shape = nullptr;
         if (S.footprint.box)
         {
-            auto* Box = NewObject<UBoxComponent>(this);
+            auto* Box = NewObject<UBoxComponent>(this, Name);
             Box->SetBoxExtent(Extent, false);
             Shape = Box;
         }
         else
         {
-            auto* Sphere = NewObject<USphereComponent>(this);
+            auto* Sphere = NewObject<USphereComponent>(this, Name);
             Sphere->SetSphereRadius(Radius, false);
             Shape = Sphere;
         }
-        Shape->SetupAttachment(GetRootComponent());
+        RockCoverArt::ConfigureSolid(*Shape);
         Shape->SetWorldTransform(At);
-        Shape->SetCollisionProfileName(TEXT("BlockAll"));
-        Shape->SetHiddenInGame(true);
+        Shape->SetupAttachment(GetRootComponent());
+        Shape->SetNetAddressable();
         Shape->RegisterComponent();
         Solids.Add(Shape);
         SolidIds += FString::Printf(TEXT(" %016llx"), static_cast<unsigned long long>(S.id));
@@ -125,11 +188,22 @@ void ARockCover::Build(AGenerationField& Field)
         UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
         UMaterialInterface* Basic = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
         const FLinearColor Tints[] = {FLinearColor(0.25f, 0.24f, 0.22f), FLinearColor(0.32f, 0.13f, 0.08f), FLinearColor(0.1f, 0.12f, 0.15f)};
-        TMap<FString, UInstancedStaticMeshComponent*> ByMesh;
+        // Look up each distinct mesh once; most stones share a handful of paths.
+        TArray<FString> Paths;
+        Paths.Reserve(Stones.Num());
+        TMap<FString, UStaticMesh*> Imported;
         for (const rocks::Stone& S : Stones)
         {
-            const FString Path = RockCoverArt::MeshPath(S);
-            UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+            const FString& Path = Paths.Add_GetRef(RockCoverArt::MeshPath(S));
+            if (!Imported.Contains(Path))
+                Imported.Add(Path, LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
+        }
+        TMap<FString, UInstancedStaticMeshComponent*> ByMesh;
+        for (int32 I = 0; I < Stones.Num(); ++I)
+        {
+            const rocks::Stone& S = Stones[I];
+            const FString& Path = Paths[I];
+            UStaticMesh* Mesh = Imported.FindRef(Path);
             FTransform At(FRotator(0, S.yaw, 0), FVector(S.x, S.y, S.z), FVector(S.scale[0], S.scale[1], S.scale[2]));
             FString Key = Path;
             if (!Mesh)
@@ -149,7 +223,7 @@ void ARockCover::Build(AGenerationField& Field)
                 Batch = NewObject<UInstancedStaticMeshComponent>(this);
                 Batch->SetupAttachment(GetRootComponent());
                 Batch->SetStaticMesh(Mesh);
-                Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                RockCoverArt::ConfigureBatch(*Batch);
                 if (Key.StartsWith(TEXT("Sphere")) || Key.StartsWith(TEXT("Cube")))
                     if (auto* Tint = UMaterialInstanceDynamic::Create(Basic, this))
                     {
@@ -170,8 +244,18 @@ void ARockCover::Build(AGenerationField& Field)
 void URockCoverFeature::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
-    // Every peer, the dedicated server included, because solid stones block horses.
-    World.SpawnActor<ARockCover>();
+    // The server spawns the one cover and replicates its preset; every peer, the dedicated server
+    // included, then builds the same solid stones from it.
+    if (World.GetNetMode() == NM_Client)
+        return;
+    ARockCover* Cover = World.SpawnActorDeferred<ARockCover>(ARockCover::StaticClass(), FTransform::Identity);
+    if (!Cover)
+    {
+        UE_LOG(LogTemp, Error, TEXT("RockCover could not spawn its actor"));
+        return;
+    }
+    Cover->Configure(RockCoverArt::PresetFromCommandLine(FCommandLine::Get()));
+    Cover->FinishSpawning(FTransform::Identity);
 }
 
 namespace
@@ -184,7 +268,7 @@ AHorseRunner* RockProbePeer(UWorld* World, const AHorseRunner& Self)
     return nullptr;
 }
 
-constexpr double RockProbeGravelEndU = 600;
+constexpr double RockProbeTrackEndU = 600;
 constexpr double RockProbeStage = 260; // Staging distance from the boulder's edge.
 } // namespace
 
@@ -242,17 +326,11 @@ void URockCoverProbe::Drive(AHorseRunner& Self, float DeltaTime)
         return Fail(FString::Printf(TEXT("rode into boulder %016llx"), static_cast<unsigned long long>(Boulder->id)));
     if (Leg == 0)
     {
-        // Gallop along the track, over its gravel, without slowing.
+        // Gallop along the track to the boulder's stretch.
         const double V = genfield::detail::pathCentre(Definition.layout, U) + Side * 70;
         Self.AddMovementInput(FVector(250, V - (At.Y - Definition.layout.originY), 0).GetSafeNormal());
-        if (U > 100 && U < RockProbeGravelEndU)
-            SlowestOnGravel = FMath::Min(SlowestOnGravel, double(Self.GetVelocity().Size2D()));
-        if (U >= RockProbeGravelEndU)
-        {
-            if (SlowestOnGravel < 0.6 * AHorseRunner::GaitSpeed(EHorseGait::Gallop))
-                return Fail(FString::Printf(TEXT("gravel slowed the horse to %.0f cm/s"), SlowestOnGravel));
+        if (U >= RockProbeTrackEndU)
             Leg = 1;
-        }
     }
     else if (Leg == 1)
     {
@@ -280,8 +358,8 @@ void URockCoverProbe::Drive(AHorseRunner& Self, float DeltaTime)
     {
         const auto* Watcher = Peer->FindComponentByClass<URockCoverProbe>();
         if (Watcher && Watcher->bStopped)
-            return Pass(FString::Printf(TEXT("galloped over gravel (slowest %.0f cm/s) and both horses stopped at boulder %016llx (%.0f and %.0f cm from its centre)"),
-                                        SlowestOnGravel, static_cast<unsigned long long>(Boulder->id), Closest, Watcher->Closest));
+            return Pass(FString::Printf(TEXT("both horses stopped at boulder %016llx (%.0f and %.0f cm from its centre)"),
+                                        static_cast<unsigned long long>(Boulder->id), Closest, Watcher->Closest));
     }
     if (Elapsed > 50)
         Fail(FString::Printf(TEXT("still on leg %d at %s after %.0f s"), Leg, *At.ToCompactString(), Elapsed));
