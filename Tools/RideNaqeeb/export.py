@@ -44,7 +44,8 @@ def export(name, animated):
         filepath=str(out / (name + ".fbx")), use_selection=True,
         add_leaf_bones=False, bake_anim=animated, bake_anim_use_all_actions=False,
         bake_anim_use_nla_strips=False, bake_anim_simplify_factor=0,
-        mesh_smooth_type="FACE", axis_forward="-Y", axis_up="Z",
+        # Unreal copies FBX colour components straight into the vertex buffer.
+        mesh_smooth_type="FACE", colors_type="LINEAR", axis_forward="-Y", axis_up="Z",
     )
 
 

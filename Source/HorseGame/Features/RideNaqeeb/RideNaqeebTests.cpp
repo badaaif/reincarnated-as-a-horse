@@ -1,6 +1,7 @@
 #include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -15,6 +16,12 @@ bool FNaqeebAssets::RunTest(const FString& Parameters)
         return false;
     TestEqual(TEXT("Bones"), Model->GetRefSkeleton().GetNum(), 36);
     TestEqual(TEXT("Materials"), Model->GetMaterials().Num(), 6);
+    TestTrue(TEXT("Bay has vertex colours"), Model->GetHasVertexColors());
+    for (const FSkeletalMaterial& Slot : Model->GetMaterials())
+    {
+        const FString Label = FString::Printf(TEXT("Bay pigment on %s"), *Slot.MaterialSlotName.ToString());
+        TestTrue(Label, Slot.MaterialInterface && Slot.MaterialInterface->GetFName() == TEXT("BayPigment"));
+    }
     const int32 Frames[] = {30, 20, 18, 15, 35};
     for (int32 I = 0; I < 5; ++I)
     {
