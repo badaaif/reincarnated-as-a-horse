@@ -11,7 +11,7 @@
 
 namespace
 {
-AHorseRunner* StreamProbePeer(UWorld* World, const AHorseRunner& Self)
+AHorseRunner* StreamFordProbePeer(UWorld* World, const AHorseRunner& Self)
 {
     for (TActorIterator<AHorseRunner> It(World); It; ++It)
         if (*It != &Self)
@@ -93,7 +93,7 @@ void UStreamFordProbe::Drive(AHorseRunner& Self, float DeltaTime)
 {
     AGenerationField* Field = AGenerationField::Find(GetWorld());
     const UStreamFordFeature* Stream = GetWorld()->GetSubsystem<UStreamFordFeature>();
-    AHorseRunner* Peer = StreamProbePeer(GetWorld(), Self);
+    AHorseRunner* Peer = StreamFordProbePeer(GetWorld(), Self);
     if (!Field || !Field->IsBuilt() || !Stream || !Stream->IsReady() || !Peer)
     {
         if (Elapsed > 40)

@@ -3,6 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "EngineUtils.h"
 #include "Features/PlanetGround/PlanetGroundActor.h"
 #include "Materials/MaterialInterface.h"
@@ -152,7 +153,8 @@ void AStreamWater::Build(const stream::Ground& Ground, const genfield::Field& Fi
     if (UStaticMesh* Ring = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Features/PineValley/Ring.Ring")))
     {
         Rings->SetStaticMesh(Ring);
-        for (int32 K = 0; K < 24; ++K)
+        // A rebuild keeps the existing ring instances rather than adding another 24.
+        for (int32 K = Rings->GetInstanceCount(); K < 24; ++K)
             Rings->AddInstance(FTransform(FQuat::Identity, FVector(0, 0, -10000), FVector::ZeroVector));
     }
     UE_LOG(LogTemp, Display, TEXT("StreamFord water: %d sections, %d triangles"), Section, Triangles);
@@ -182,6 +184,10 @@ void AStreamWater::Tick(float DeltaSeconds)
             NextRing = (NextRing + 1) % 24;
         }
     }
+    // Nothing to move while no ring is showing and none were showing last frame.
+    if (Live.IsEmpty())
+        return;
+    bool bAnyAlive = false;
     for (int32 K = 0; K < 24; ++K)
     {
         FTransform T(FQuat::Identity, FVector(0, 0, -10000), FVector::ZeroVector);
@@ -191,9 +197,18 @@ void AStreamWater::Tick(float DeltaSeconds)
             R.Age += DeltaSeconds;
             const float Life = R.Age / 1.2f;
             if (Life < 1)
+            {
                 T = FTransform(FQuat::Identity, R.Location, FVector(0.6f + 1.8f * Life) * (1 - Life * Life));
+                bAnyAlive = true;
+            }
         }
         Rings->UpdateInstanceTransform(K, T, true, K == 23, true);
+    }
+    // Once every ring has faded (and been hidden above), stop updating until a hoof splashes again.
+    if (!bAnyAlive)
+    {
+        Live.Reset();
+        NextRing = 0;
     }
 }
 
@@ -299,7 +314,24 @@ bool UStreamFordFeature::Fill(genfield::Field& Next)
     if (AGenerationField* Field = AGenerationField::Find(GetWorld()); Field && !bApplyQueued)
     {
         bApplyQueued = true;
-        Field->WhenBuilt([this](AGenerationField& Done) { Applied(Done); });
+        if (Field->IsBuilt())
+        {
+            // Fill runs inside the field's rebuild, before it drops the old build, so WhenBuilt would
+            // fire now against the old ground. Ask again on the next tick, once the rebuild is done.
+            TWeakObjectPtr<UStreamFordFeature> WeakThis(this);
+            TWeakObjectPtr<AGenerationField> WeakField(Field);
+            GetWorld()->GetTimerManager().SetTimerForNextTick([WeakThis, WeakField] {
+                if (WeakThis.IsValid() && WeakField.IsValid())
+                    WeakField->WhenBuilt([WeakThis](AGenerationField& Done) {
+                        if (WeakThis.IsValid())
+                            WeakThis->Applied(Done);
+                    });
+                else if (WeakThis.IsValid())
+                    WeakThis->bApplyQueued = false;
+            });
+        }
+        else
+            Field->WhenBuilt([this](AGenerationField& Done) { Applied(Done); });
     }
     return true;
 }
