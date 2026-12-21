@@ -39,6 +39,9 @@
 #include <sstream>
 #include <string>
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace streaming
 {
 
@@ -577,7 +580,7 @@ public:
                 }
             // The tiles the rider crosses in the next `lookahead` seconds, sampled every half tile.
             const double reachX = r.vx * config_.lookahead, reachY = r.vy * config_.lookahead;
-            const double travel = std::hypot(reachX, reachY);
+            const double travel = genfield::dm::hypot(reachX, reachY);
             const int steps = std::isfinite(travel) ? static_cast<int>(std::ceil(std::min(travel, 64 * field_.layout.patchSize) /
                                                                                 (field_.layout.patchSize / 2)))
                                                     : 0;
@@ -900,3 +903,5 @@ private:
 };
 
 } // namespace streaming
+
+GENFIELD_EXACT_END

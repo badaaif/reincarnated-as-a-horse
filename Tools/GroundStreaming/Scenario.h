@@ -15,6 +15,9 @@
 #include <cstdio>
 #include <string>
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace streamcourse
 {
 
@@ -232,7 +235,7 @@ inline Report run(const Options& o)
                 continue;
             }
             const Waypoint& w = h.route[h.next];
-            const double dx = w.x - h.x, dy = w.y - h.y, d = std::hypot(dx, dy);
+            const double dx = w.x - h.x, dy = w.y - h.y, d = genfield::dm::hypot(dx, dy);
             if (d < 1e-6)
             {
                 if (w.meet)
@@ -330,3 +333,5 @@ inline Report run(const Options& o)
 }
 
 } // namespace streamcourse
+
+GENFIELD_EXACT_END

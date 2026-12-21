@@ -10,6 +10,9 @@
 //         the ground, so the streamer only streams inside the strip.
 #include "Features/GroundStreaming/GroundStreaming.h"
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace streamcourse
 {
 
@@ -72,3 +75,5 @@ inline TestEdit testEdit(const genfield::Field& f)
 }
 
 } // namespace streamcourse
+
+GENFIELD_EXACT_END
