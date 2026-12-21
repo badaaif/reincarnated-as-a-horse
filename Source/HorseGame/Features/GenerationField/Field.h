@@ -20,9 +20,15 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "DetMath.h"
+
+// Every placement threshold below must round the same on every peer: no FMA contraction here.
+GENFIELD_EXACT_BEGIN
 
 namespace genfield
 {
@@ -54,12 +60,26 @@ struct Layout
     double keepOutX = 350, keepOutY = 250, keepOutRadius = 150;
 };
 
+struct Sample;
+
+// An outside source of ground, such as a planet snapshot (PlanetGround). When a Field has one, the
+// source supplies every height and weight, and the preset, runout and fixture features are unused.
+// Surfaces, colours and placement candidates still come from Field.h, so callers do not change.
+// A source must be immutable and a pure function of position.
+struct Ground
+{
+    virtual ~Ground() = default;
+    virtual double height(double x, double y) const = 0;               // World Z, cm.
+    virtual void weights(double x, double y, Sample& out) const = 0;   // soil, wetness, path, exclusion.
+};
+
 struct Field
 {
     uint64_t seed = 73;
     uint32_t version = kVersion;
     Preset preset = Preset::Hill;
     Layout layout;
+    std::shared_ptr<const Ground> ground; // Optional. Null uses the preset.
 };
 
 struct Rgb
@@ -173,18 +193,20 @@ inline double pathWeight(const Layout& l, double u, double v)
 
 inline double exclusionWeight(const Layout& l, double u, double v)
 {
-    const double d = std::hypot(u - l.keepOutX, v - l.keepOutY);
+    const double d = dm::hypot(u - l.keepOutX, v - l.keepOutY);
     return 1 - smoothstep(l.keepOutRadius - 20, l.keepOutRadius, d);
 }
 
 inline double height(const Field& f, double x, double y)
 {
+    if (f.ground)
+        return f.ground->height(x, y);
     const Layout& l = f.layout;
     if (f.preset == Preset::Flat)
         return l.baseZ;
     const double u = x - l.originX, v = y - l.originY;
     const double relief = l.relief * (0.7 * noise(f, kReliefA, x, y, 420) + 0.3 * noise(f, kReliefB, x, y, 170));
-    const double hill = l.hillHeight * smooth(1 - std::hypot(u - l.hillX, v - l.hillY) / l.hillRadius);
+    const double hill = l.hillHeight * smooth(1 - dm::hypot(u - l.hillX, v - l.hillY) / l.hillRadius);
     return l.baseZ + inside(l, u, v) * (relief * (1 - 0.75 * pathWeight(l, u, v)) + hill);
 }
 
@@ -193,7 +215,7 @@ inline Rgb hex(uint32_t c) { return {uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(
 // Blend in display space, then store Pine Valley's Paint encoding: byte = 255 (c / 255)^1.42.
 inline Rgb paint(double r, double g, double b)
 {
-    auto enc = [](double c) { return static_cast<uint8_t>(std::lround(255 * std::pow(clamp01(c / 255), 1.42))); };
+    auto enc = [](double c) { return static_cast<uint8_t>(std::lround(255 * dm::pow(clamp01(c / 255), 1.42))); };
     return {enc(r), enc(g), enc(b)};
 }
 } // namespace detail
@@ -229,6 +251,11 @@ inline Sample sample(const Field& f, double x, double y)
     const double dy = (detail::height(f, x, y + e) - detail::height(f, x, y - e)) / (2 * e);
     const double n = std::sqrt(dx * dx + dy * dy + 1);
     s.nx = -dx / n, s.ny = -dy / n, s.nz = 1 / n;
+    if (f.ground)
+    {
+        f.ground->weights(x, y, s);
+        return s;
+    }
     s.path = detail::pathWeight(l, u, v);
     s.exclusion = detail::exclusionWeight(l, u, v);
     s.soil = detail::noise(f, detail::kSoil, x, y, 600);
@@ -480,3 +507,5 @@ inline uint64_t checksum(const Surface& s)
 }
 
 } // namespace genfield
+
+GENFIELD_EXACT_END

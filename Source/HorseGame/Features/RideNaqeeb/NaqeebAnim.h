@@ -6,16 +6,15 @@
 
 class UAnimSequence;
 
-// What the game thread asks for each frame: up to two clips crossfaded, plus a tail offset.
+// The feature retains all clips for the lifetime of the mesh.
 struct FNaqeebPose
 {
-    UAnimSequence* From = nullptr; // null is the standing rest pose
-    float FromTime = 0;
-    UAnimSequence* To = nullptr;
-    float ToTime = 0;
-    float Alpha = 1; // weight of To
+    UAnimSequence* Clips[6] = {};
+    float Times[6] = {};
+    float Weights[6] = {0, 0, 0, 0, 0, 1};
     float TailSwing = 0; // degrees about the up axis, spread along the tail
     float TailLift = 0; // degrees, positive raises the tail
+    float HeadSpin = 0; // degrees about the up axis, turning the head at the poll
 };
 
 struct FNaqeebAnimProxy : public FAnimInstanceProxy

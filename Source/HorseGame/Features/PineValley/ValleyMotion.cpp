@@ -8,6 +8,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/WorldSettings.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Pasture.h"
@@ -15,6 +18,43 @@
 
 namespace PineValley
 {
+void InstallCollision(UWorld& World)
+{
+    // The mountain silhouettes don't form a continuous non-walkable rim.
+    // Put the inner faces exactly at the four edges of the generated floor.
+    auto Edge = [&](FVector At, FVector Extents)
+    {
+        auto* Box = NewObject<UBoxComponent>(World.GetWorldSettings());
+        Box->SetMobility(EComponentMobility::Static);
+        Box->SetWorldLocation(At);
+        Box->InitBoxExtent(Extents);
+        Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->SetGenerateOverlapEvents(false);
+        Box->RegisterComponent();
+    };
+    Edge({-7150, 0, 1500}, {50, 6600, 2000});
+    Edge({6350, 0, 1500}, {50, 6600, 2000});
+    for (int32 Side : {-1, 1})
+        Edge({-400, Side * 6550., 1500}, {6800, 50, 2000});
+
+    // The imported batches have triangle data but no simple collision. Only
+    // camera sweeps see crowns. Body sweeps also see Grove's stream boulders.
+    for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
+    {
+        auto* Mesh = It->GetStaticMeshComponent();
+        const FName Name = Mesh->GetStaticMesh() ? Mesh->GetStaticMesh()->GetFName() : NAME_None;
+        if (Name != TEXT("Grove") && Name != TEXT("Foliage"))
+            continue;
+        Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Mesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+        if (Name == TEXT("Grove"))
+            Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+        Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        if (!Mesh->IsPhysicsStateCreated())
+            Mesh->RecreatePhysicsState();
+    }
+}
+
 float TrailY(float X)
 {
     const float Metres = X / 100.f;
@@ -72,8 +112,10 @@ UValleyMotionFeature::UValleyMotionFeature()
 void UValleyMotionFeature::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
-    if (World.GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender() ||
-        UWorld::RemovePIEPrefix(World.GetMapName()) != TEXT("PineTrail"))
+    if (UWorld::RemovePIEPrefix(World.GetMapName()) != TEXT("PineTrail"))
+        return;
+    PineValley::InstallCollision(World);
+    if (World.GetNetMode() == NM_DedicatedServer || !FApp::CanEverRender())
         return;
 
     auto* Motion = NewObject<UValleyMotion>(World.GetWorldSettings());

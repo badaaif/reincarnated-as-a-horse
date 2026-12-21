@@ -35,7 +35,7 @@ rig.select_set(True)
 scene.unit_settings.scale_length = 0.01
 for obj in (body, rig):
     obj.data.transform(Matrix.Scale(100, 4))
-out = Path(bpy.data.filepath).parents[1] / "build/naqeeb"
+out = Path(__file__).resolve().parents[2] / "build/naqeeb"
 out.mkdir(parents=True, exist_ok=True)
 
 
