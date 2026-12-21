@@ -15,7 +15,7 @@
 
 namespace
 {
-// Unreal units per second, from Aster's stride distances at 30 fps.
+// Unreal units per second, from Naqeeb's stride distances at 30 fps.
 constexpr float Speeds[] = {153.f, 348.f, 486.67f, 772.f};
 } // namespace
 

@@ -52,7 +52,7 @@ public:
     // Maximum ground speed of a gait in Unreal units per second.
     static float GaitSpeed(EHorseGait Gait);
 
-    // Visual integration points for Ride Aster. Gameplay never reads these.
+    // Visual integration points for Ride Naqeeb. Gameplay never reads these.
     USpringArmComponent* GetBoom() const { return Boom; }
     UStaticMeshComponent* GetPlaceholder() const { return Placeholder; }
 

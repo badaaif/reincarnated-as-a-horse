@@ -6,7 +6,7 @@
 
 ## Now — test one evening in the Paddock
 
-The arena already supports Aster's gaits and jump. [Pine Valley](../Tools/PineValley/README.md) and the [planet globe](../Tools/Planet/README.md) are separate experiments. Everything in the table is proposed work. Use the [slice map](module-map.md#first-playtest) to take one outcome.
+The arena already supports Naqeeb's gaits and jump. [Pine Valley](../Tools/PineValley/README.md) and the [planet globe](../Tools/Planet/README.md) are separate experiments. Everything in the table is proposed work. Use the [slice map](module-map.md#first-playtest) to take one outcome.
 
 | Order | Outcome | What would change our minds |
 |---|---|---|

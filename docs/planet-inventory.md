@@ -11,7 +11,7 @@ From a grassy saddle, two riders see the red roof of a mill through a break in t
 
 Pick a suitable temperate watershed from the simulation. Use the mill and crossing as shared test placements. Keep the main route clear, leave a dry retreat on each bank, and give two horses room to pass. If the bridge is lost, fresh broken ends and the high trail explain what happened and how to get back. The reference horse and constructed landmarks belong to the playtest. A wild planet can have neither.
 
-**The first art order is 24 pieces.** Use two existing pieces, adapt 13 from Pine Valley, and model nine new silhouettes. This counts the reusable shapes below, excluding Aster, effects, procedural surfaces, collision, UI and material variations. The silhouettes are the production units. Colours, snow, wetness, size and seasonal changes should usually come from parameters.
+**The first art order is 24 pieces.** Use two existing pieces, adapt 13 from Pine Valley, and model nine new silhouettes. This counts the reusable shapes below, excluding Naqeeb, effects, procedural surfaces, collision, UI and material variations. The silhouettes are the production units. Colours, snow, wetness, size and seasonal changes should usually come from parameters.
 
 ### Reading the inventory
 
@@ -71,7 +71,7 @@ Pick a suitable temperate watershed from the simulation. Use the mill and crossi
 | R14 | 1 Ride | Lighting | Material | Adapt | Sky, soft shadows, directional sun and horizon haze | Drive the sun from the local sky vector. Keep the horse's mane, legs and ground distinct in shadow. |
 | R15 | 1 Ride | Motion | FX | Adapt | Wind, rustling crowns, moving grass, falling leaves and clouds | Adapt Pine Valley's wind controls to local terrain and weather. Anchor roots and trunks. |
 | R16 | 1 Ride | Motion | FX | Adapt | Hoof dust, droplets and ripple rings | Reuse Puff, Droplet and Ring with local surface sampling. Switch exactly at the waterline. |
-| R17 | 1 Ride | Rider | Rig | Keep | Aster, skeleton, walk, trot, canter, gallop and jump | Use the existing horse as a scale and movement reference. Check the other rider's feet at a distance. |
+| R17 | 1 Ride | Rider | Rig | Keep | Naqeeb, skeleton, walk, trot, canter, gallop and jump | Use the existing horse as a scale and movement reference. Check the other rider's feet at a distance. |
 | R18 | 1 Ride | Rider | System | Adapt | Chase camera and obstruction handling | Keep existing gait response. Prevent branches, cliffs and bridge posts from hiding the landing. |
 | R19 | 1 Ride | Rider | UI | Adapt | Context prompt and multiplayer result | Show the available bridge action, who succeeded and why another attempt failed. Keep the centre of the screen clear. |
 | R20 | 1 Ride | Sound | Audio | New | Hoof surfaces, water, bridge creak, wind and mill | Distinguish grass, gravel, wood and water. The stream should be audible before it comes into view. |
@@ -257,7 +257,7 @@ Treat these as optional authored or player-built sets. The same physical site ma
 
 | ID | Stage | Group | Type | Start | Asset or system | Placement and states |
 |---|---|---|---|---|---|---|
-| V01 | 4 Shared places | Construction | Kit | New | Foundation, pier, step, ramp, floor, beam, corner and wall panel | Snap to a common scale. Test doorway height and turning space with Aster. |
+| V01 | 4 Shared places | Construction | Kit | New | Foundation, pier, step, ramp, floor, beam, corner and wall panel | Snap to a common scale. Test doorway height and turning space with Naqeeb. |
 | V02 | 4 Shared places | Construction | Kit | Adapt | Gable, ridge cap, roof panel, chimney, shutter, window and wide door | Extract cabin details and add hinged parts. Share roofs among settlement buildings. |
 | V03 | 4 Shared places | Construction | Kit | Adapt | Straight fence, corner, end cap, paddock gate, hinge and latch | Start from M18–M19. Test opening and closing around a second horse. |
 | V04 | 4 Shared places | Construction | Kit | New | Dry-stone wall, retaining wall, arch, culvert and stone bridge | Fit foundations to slopes and leave flow openings beneath crossings. |
@@ -323,6 +323,6 @@ The home sky needs visible celestial bodies early. Detailed surfaces elsewhere c
 ## Where to look in the project
 
 - `Tools/PineValley/model.py` builds the original Valley, Grove and Foliage batches. Extract the primitive recipes for the reusable library. `Tools/PineValley/import_scene.py` and `Source/HorseGame/Features/PineValley/` show materials, animation and effects.
-- `Content/Features/RideAster/`, `Art/Aster-Diorama.blend` and `Source/HorseGame/Features/RideAster/` are the scale, rig and movement references.
+- `Content/Features/RideNaqeeb/`, `Art/Naqeeb-Diorama.blend` and `Source/HorseGame/Features/RideNaqeeb/` are the scale, rig and movement references.
 - `Source/HorseGame/Features/Planet/` and `Tools/Planet/README.md` describe current simulation fields, the globe and their limits. `Source/HorseGame/Features/TrailMenu/` provides the session menu.
 - `docs/game-design.md`, `docs/world-slices.md`, `docs/roadmap.md` and `docs/vision.md` separate physical generation from optional social experiments. `Art/References/PolyZ/index.html` is a reference board only.

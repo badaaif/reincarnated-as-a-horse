@@ -21,7 +21,7 @@ public:
 
     enum EKind : uint8 { Droplet, Puff, Ring, Kinds };
 
-    // Footfalls per second for a horse moving at Speed in a gait, from Aster's stride cycles.
+    // Footfalls per second for a horse moving at Speed in a gait, from Naqeeb's stride cycles.
     static float BeatRate(uint8 Gait, float Speed);
 
 private:

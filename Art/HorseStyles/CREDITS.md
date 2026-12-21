@@ -1,6 +1,6 @@
 # Accessory sources
 
-`Tools/HorseStyles/accessories.py` fits these models to Aster. Every file is the unchanged glTF download from [Poly Pizza](https://poly.pizza), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): no attribution is required, but we keep it anyway. Fetched 2026-12-21.
+`Tools/HorseStyles/accessories.py` fits these models to Naqeeb. Every file is the unchanged glTF download from [Poly Pizza](https://poly.pizza), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): no attribution is required, but we keep it anyway. Fetched 2026-12-21.
 
 | File | Model | Author | Used for |
 | --- | --- | --- | --- |
