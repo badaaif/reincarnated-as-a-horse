@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,12 +55,26 @@ struct Layout
     double keepOutX = 350, keepOutY = 250, keepOutRadius = 150;
 };
 
+struct Sample;
+
+// An outside source of ground, such as a planet snapshot (PlanetGround). When a Field has one, the
+// source supplies every height and weight, and the preset, runout and fixture features are unused.
+// Surfaces, colours and placement candidates still come from Field.h, so callers do not change.
+// A source must be immutable and a pure function of position.
+struct Ground
+{
+    virtual ~Ground() = default;
+    virtual double height(double x, double y) const = 0;               // World Z, cm.
+    virtual void weights(double x, double y, Sample& out) const = 0;   // soil, wetness, path, exclusion.
+};
+
 struct Field
 {
     uint64_t seed = 73;
     uint32_t version = kVersion;
     Preset preset = Preset::Hill;
     Layout layout;
+    std::shared_ptr<const Ground> ground; // Optional. Null uses the preset.
 };
 
 struct Rgb
@@ -179,6 +194,8 @@ inline double exclusionWeight(const Layout& l, double u, double v)
 
 inline double height(const Field& f, double x, double y)
 {
+    if (f.ground)
+        return f.ground->height(x, y);
     const Layout& l = f.layout;
     if (f.preset == Preset::Flat)
         return l.baseZ;
@@ -229,6 +246,11 @@ inline Sample sample(const Field& f, double x, double y)
     const double dy = (detail::height(f, x, y + e) - detail::height(f, x, y - e)) / (2 * e);
     const double n = std::sqrt(dx * dx + dy * dy + 1);
     s.nx = -dx / n, s.ny = -dy / n, s.nz = 1 / n;
+    if (f.ground)
+    {
+        f.ground->weights(x, y, s);
+        return s;
+    }
     s.path = detail::pathWeight(l, u, v);
     s.exclusion = detail::exclusionWeight(l, u, v);
     s.soil = detail::noise(f, detail::kSoil, x, y, 600);
