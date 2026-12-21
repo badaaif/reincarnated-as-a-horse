@@ -48,6 +48,35 @@ genfield::Field GenerationFieldMesh::FromCommandLine(const TCHAR* CommandLine)
     return Result;
 }
 
+namespace
+{
+// The packed order. Patch counts replicate separately, as before.
+double genfield::Layout::*const PackedLayoutFields[] = {
+    &genfield::Layout::originX, &genfield::Layout::originY, &genfield::Layout::patchSize, &genfield::Layout::cell,
+    &genfield::Layout::baseZ, &genfield::Layout::runout, &genfield::Layout::relief, &genfield::Layout::hillX,
+    &genfield::Layout::hillY, &genfield::Layout::hillRadius, &genfield::Layout::hillHeight, &genfield::Layout::pathY,
+    &genfield::Layout::pathHalfWidth, &genfield::Layout::pathFeather, &genfield::Layout::pathBend, &genfield::Layout::keepOutX,
+    &genfield::Layout::keepOutY, &genfield::Layout::keepOutRadius,
+};
+} // namespace
+
+TArray<double> GenerationFieldMesh::PackLayout(const genfield::Layout& Layout)
+{
+    TArray<double> Values;
+    for (double genfield::Layout::*Member : PackedLayoutFields)
+        Values.Add(Layout.*Member);
+    return Values;
+}
+
+bool GenerationFieldMesh::UnpackLayout(const TArray<double>& Values, genfield::Layout& Layout)
+{
+    if (Values.Num() != int32(UE_ARRAY_COUNT(PackedLayoutFields)))
+        return false;
+    for (int32 I = 0; I < Values.Num(); ++I)
+        Layout.*PackedLayoutFields[I] = Values[I];
+    return true;
+}
+
 AGenerationField::AGenerationField()
 {
     bReplicates = true;
@@ -67,6 +96,7 @@ void AGenerationField::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
     DOREPLIFETIME_CONDITION(AGenerationField, Seed, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(AGenerationField, Preset, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(AGenerationField, Patches, COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(AGenerationField, Layout, COND_InitialOnly);
 }
 
 AGenerationField* AGenerationField::Find(const UWorld* World)
@@ -82,6 +112,9 @@ void AGenerationField::Configure(const genfield::Field& Definition)
     Seed = uint32(Definition.seed); // The adapter replicates 32-bit seeds.
     Preset = uint8(Definition.preset);
     Patches = FIntPoint(Definition.layout.patchesX, Definition.layout.patchesY);
+    const TArray<double> Packed = GenerationFieldMesh::PackLayout(Definition.layout);
+    // The default layout replicates as an empty array, so existing callers send nothing new.
+    Layout = Packed == GenerationFieldMesh::PackLayout(genfield::Layout()) ? TArray<double>() : Packed;
 }
 
 void AGenerationField::BeginPlay()
@@ -110,6 +143,12 @@ void AGenerationField::Rebuild()
     genfield::Field Next;
     Next.seed = uint32(Seed);
     Next.preset = genfield::Preset(Preset);
+    if (Layout.Num() && !GenerationFieldMesh::UnpackLayout(Layout, Next.layout))
+    {
+        UE_LOG(LogTemp, Error, TEXT("GenerationField refused: a packed layout needs %d values, got %d"),
+               GenerationFieldMesh::PackLayout(genfield::Layout()).Num(), Layout.Num());
+        return;
+    }
     Next.layout.patchesX = Patches.X;
     Next.layout.patchesY = Patches.Y;
     if (const UGenerationFieldFeature* Feature = GetWorld() ? GetWorld()->GetSubsystem<UGenerationFieldFeature>() : nullptr;
@@ -119,7 +158,8 @@ void AGenerationField::Rebuild()
         return;
     }
     if (bBuilt && Next.seed == Field.seed && Next.preset == Field.preset && Next.layout.patchesX == Field.layout.patchesX &&
-        Next.layout.patchesY == Field.layout.patchesY && Next.ground == Field.ground)
+        Next.layout.patchesY == Field.layout.patchesY && Next.ground == Field.ground &&
+        GenerationFieldMesh::PackLayout(Next.layout) == GenerationFieldMesh::PackLayout(Field.layout))
         return;
     if (const std::string Error = genfield::validate(Next); !Error.empty())
     {
@@ -159,9 +199,9 @@ void AGenerationField::Rebuild()
     BuiltChecksum = Digest;
     bBuilt = true;
     const TCHAR* Role = GetNetMode() == NM_Client ? TEXT("client") : TEXT("server");
-    UE_LOG(LogTemp, Display, TEXT("GenerationField built seed %u version %u preset %s patches %dx%d checksum %016llx on %s"),
+    UE_LOG(LogTemp, Display, TEXT("GenerationField built seed %u version %u preset %s patches %dx%d checksum %016llx on %s%s"),
            uint32(Field.seed), Field.version, Field.preset == genfield::Preset::Flat ? TEXT("Flat") : TEXT("Hill"),
-           Field.layout.patchesX, Field.layout.patchesY, BuiltChecksum, Role);
+           Field.layout.patchesX, Field.layout.patchesY, BuiltChecksum, Role, Layout.Num() ? TEXT(", caller layout") : TEXT(""));
     for (auto& Callback : TArray<TFunction<void(AGenerationField&)>>(MoveTemp(Waiting)))
         Callback(*this);
 }
