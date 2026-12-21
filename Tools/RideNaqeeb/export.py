@@ -16,6 +16,17 @@ body = scene.objects["Naqeeb • warmblood"]
 for obj in rig.children:
     if obj.type != "MESH":
         continue
+    # Pack the authored muzzle weight for Unreal. Keep the source alpha opaque
+    # for glTF viewers. The nose straddles both the copper and velvet slots.
+    mesh = obj.data
+    pigment = mesh.color_attributes.get("Pigment")
+    mask = mesh.attributes.get("MuzzleWeight")
+    if pigment:
+        for face in mesh.polygons:
+            velvet = mesh.materials[face.material_index].name == "Velvet"
+            for i in face.loop_indices:
+                weight = mask.data[mesh.loops[i].vertex_index].value if mask else float(velvet)
+                pigment.data[i].color[3] = weight
     obj.hide_select = False
     obj.hide_set(False)
     obj.select_set(True)

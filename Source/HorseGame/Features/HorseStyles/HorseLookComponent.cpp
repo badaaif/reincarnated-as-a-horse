@@ -193,10 +193,25 @@ bool UHorseLookComponent::Paint(const FHorseLook& Next)
     }
     const HorseLook::FCoat& Coat = HorseLook::Coats()[Safe.Coat];
     // Unchanged parts keep Naqeeb's imported materials, so the default look costs nothing extra.
-    Tint(Slots[0], Coat.Body, Safe.Coat == 0);
+    if (!Safe.bClassic && Safe.Coat != 0 && Slots[0] != INDEX_NONE && Slots[3] != INDEX_NONE)
+    {
+        // Both sides of the muzzle seam use the same gradient, even after a coat change.
+        TObjectPtr<UMaterialInstanceDynamic>& Bay = Paints.FindOrAdd(Slots[0]);
+        if (!Bay)
+            Bay = UMaterialInstanceDynamic::Create(Model->GetMaterials()[Slots[0]].MaterialInterface, this);
+        Bay->SetScalarParameterValue(TEXT("UseCoat"), 1.f);
+        Bay->SetVectorParameterValue(TEXT("CoatColor"), Coat.Body);
+        Bay->SetVectorParameterValue(TEXT("MuzzleColor"), Coat.Muzzle);
+        Body->SetMaterial(Slots[0], Bay);
+        Body->SetMaterial(Slots[3], Bay);
+    }
+    else
+    {
+        Tint(Slots[0], Coat.Body, Safe.Coat == 0);
+        Tint(Slots[3], Coat.Muzzle, Safe.Coat == 0);
+    }
     Tint(Slots[1], HorseLook::Manes()[Safe.Mane].Color, Safe.Mane == 0);
     Tint(Slots[2], HorseLook::MarkingColor(Safe), Safe.Markings == 0);
-    Tint(Slots[3], Coat.Muzzle, Safe.Coat == 0);
     Showing = Safe;
     bPainted = true;
     return true;
