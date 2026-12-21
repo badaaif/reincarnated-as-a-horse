@@ -19,7 +19,9 @@ Use the Linux Unreal Engine 5.9 installation. Set `UE_ROOT` if the installation 
 ./Tools/server.sh run
 ```
 
-Run `./Tools/server.sh join` in a separate terminal for each player. Hold W to move and A or D to steer while moving. Release W or hold S to brake. Use 1–4 for walk, trot, canter and gallop. Space jumps.
+Run `./Tools/server.sh join` in a separate terminal for each player. Move the mouse to turn. W and S move forward and backward, A and D sidestep, and Space jumps. Use 1–4 for walk, trot, canter and gallop. Hold Ctrl to gallop or Shift to walk, then release to return to the selected gait.
+
+Hold Alt to look around without turning. Scroll to zoom and press F5 to cycle through chase, first person and front views. For the original camera and steering, choose Esc → Settings → Riding → Classic. In Classic, hold W to move, A or D to steer while moving, and S to brake.
 
 The server runs through UnrealEditor in headless server mode and binds to loopback on UDP 7777. For a trusted LAN, set `BIND` to the host's LAN IP when starting the server and use `./Tools/server.sh join HOST_IP:7777` from another machine with the same build. Set `PORT` to change the port. Stop the server with Ctrl+C. Sessions are temporary and have no account authentication.
 

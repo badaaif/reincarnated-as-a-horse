@@ -122,7 +122,10 @@ void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponen
     {
         Want = Feature->Clips[static_cast<int32>(Horse->Gait)];
         const float Rate = Riding::FBlend::PlayRate(Speed, AHorseRunner::GaitSpeed(Horse->Gait));
-        Phase = FMath::Frac(Phase + Rate * Delta / Want->GetPlayLength());
+        const bool Backing = FVector::DotProduct(Velocity, Horse->GetActorForwardVector()) < -.3f * Speed;
+        Phase = FMath::Frac(Phase + (Backing ? -Rate : Rate) * Delta / Want->GetPlayLength());
+        if (Phase < 0)
+            Phase += 1;
         Position = Phase * Want->GetPlayLength();
     }
     Clip = Want;
@@ -144,6 +147,26 @@ void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponen
         Pose.TailLift = Lift + Cue;
         Pose.HeadSpin = HeadSpin;
         Pose.Turns.Reset();
+        // Steer the poll ahead of the chest while the body catches up.
+        if (Horse->IsLocallyControlled() && Horse->RidingInput.Facing && !HeadSpin)
+        {
+            const double Lead = FMath::FindDeltaAngleDegrees(Horse->GetActorRotation().Yaw, Horse->GetControlRotation().Yaw);
+            const double Angle = FMath::Clamp(Lead * .35, -18., 18.);
+            Pose.Turns.Add({TEXT("Neck"), FQuat(FVector::UpVector, FMath::DegreesToRadians(Angle * .4))});
+            Pose.Turns.Add({TEXT("Head"), FQuat(FVector::UpVector, FMath::DegreesToRadians(Angle * .6))});
+        }
+        if (!bFalling && Speed > 1)
+        {
+            // Shift the diagonal pairs in opposition, blending with the authored
+            // stride for oblique travel. Apply at the shoulder and hip.
+            const float Side = FVector::DotProduct(Velocity, Horse->GetActorRightVector()) / Speed;
+            const float SwingAngle = .14f * Side * FMath::Sin(Phase * 2 * UE_PI);
+            const FQuat Step(FVector::ForwardVector, SwingAngle);
+            Pose.Turns.Add({TEXT("UpperArm_L"), Step});
+            Pose.Turns.Add({TEXT("UpperArm_R"), Step.Inverse()});
+            Pose.Turns.Add({TEXT("Thigh_L"), Step.Inverse()});
+            Pose.Turns.Add({TEXT("Thigh_R"), Step});
+        }
         for (const auto& Slice : Turns)
             Pose.Turns.Append(Slice.Value);
     }
@@ -242,11 +265,27 @@ void UNaqeebMesh::Feel(AHorseRunner& Horse, float Delta, bool bFalling, float Sp
 void UNaqeebMesh::PositionCamera(AHorseRunner& Horse, Riding::FFollow& State, float Dip, float Delta)
 {
     auto* Boom = Horse.GetBoom();
-    Boom->SetRelativeRotation(FRotator(-16, 28 + State.YawOffset, 0));
+    const auto& Input = Horse.RidingInput;
+    const bool Eyes = Input.Mouse && Input.View == FRidingInput::EView::Eyes;
+    const bool Front = Input.Mouse && Input.View == FRidingInput::EView::Front;
+    Boom->TargetArmLength = Input.Mouse ? Input.Distance : 570;
+    if (Input.Mouse)
+    {
+        const double Heading = Input.Facing ? Horse.GetControlRotation().Yaw : Horse.GetActorRotation().Yaw;
+        const float Tilt = Eyes ? FMath::Clamp(Input.Pitch + 9.f, -65.f, 65.f) : Input.Pitch;
+        Boom->SetWorldRotation(FRotator(Tilt, Heading + Input.Orbit + (Front ? 180 : 0), 0));
+    }
+    else
+        Boom->SetRelativeRotation(FRotator(-16, 28 + State.YawOffset, 0));
     const FQuat Rotation = Boom->GetComponentQuat();
     FVector Origin = Boom->GetComponentLocation() + Boom->TargetOffset;
     const FVector Arm = -Rotation.GetForwardVector() * Boom->TargetArmLength;
-    const FVector Ray = Arm + State.Offset + FVector(0, 0, Dip);
+    // Keep the eye above the poll, independent of head bob and spin tricks.
+    // Sweep up from the same safe pivot even under overhanging branches.
+    // At close zoom, lateral lag can push the horse out of frame.
+    const float LagScale = Input.Mouse ? FMath::Clamp(Input.Distance / 570.f, .4f, 1.f) : 1.f;
+    const FVector Ray = Eyes ? Horse.GetActorForwardVector() * 22 + FVector(0, 0, 134)
+                             : Arm + State.Offset * LagScale + FVector(0, 0, Dip);
     // A wider sweep anticipates the edge of a trunk or a cabin. Never
     // interpolate through the inner safety sphere, even on a camera cut.
     auto Sweep = [&](float Radius)
@@ -265,7 +304,7 @@ void UNaqeebMesh::PositionCamera(AHorseRunner& Horse, Riding::FFollow& State, fl
         Origin += Safe.Normal * (Safe.PenetrationDepth + .1);
         Safe = Sweep(Boom->ProbeSize);
     }
-    const float Approach = FMath::Max(.25f, Sweep(Boom->ProbeSize + 75).Time);
-    const float Reach = State.Limit(Safe.Time, Delta, Approach);
+    const float Approach = Eyes ? 1.f : FMath::Max(.25f, Sweep(Boom->ProbeSize + 75).Time);
+    const float Reach = Eyes ? Safe.Time : State.Limit(Safe.Time, Delta, Approach);
     Boom->SocketOffset = Rotation.UnrotateVector(Origin - Pivot + Ray * Reach - Arm);
 }
