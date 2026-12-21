@@ -1,7 +1,9 @@
 // Offline checks for the generation field. Run with Tools/GenerationField/build.sh.
 #include "Field.h"
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <set>
 
@@ -251,8 +253,43 @@ static void presetsAndRideability()
     CHECK(lowestTop > 90 && highestTop < 140);
 }
 
+// genfield::dm returns the same bits everywhere: its pinned digest must match, and it must stay
+// within a few ulps of the C library on the ranges the generators use.
+static long long ulpsApart(double a, double b)
+{
+    if (a == b)
+        return 0;
+    long long x, y;
+    std::memcpy(&x, &a, sizeof x), std::memcpy(&y, &b, sizeof y);
+    if ((x < 0) != (y < 0))
+        return 1LL << 60;
+    return x > y ? x - y : y - x;
+}
+
+static void detMathIsPinnedAndAccurate()
+{
+    CHECK(dm::goldenHash() == dm::kGoldenHash);
+    long long worst = 0, worstPow = 0;
+    for (int i = -20000; i <= 20000; ++i)
+    {
+        const double t = i * 0.00137, wide = i * 79.3, pos = 1e-9 + (i + 20000) * 0.000731;
+        for (const auto& [mine, theirs] : {std::pair{dm::sin(t), std::sin(t)}, {dm::cos(t), std::cos(t)}, {dm::sin(wide), std::sin(wide)},
+                                           {dm::cos(wide), std::cos(wide)}, {dm::exp(t * 8), std::exp(t * 8)}, {dm::log(pos), std::log(pos)},
+                                           {dm::log2(pos * 37), std::log2(pos * 37)}, {dm::hypot(t, wide), std::hypot(t, wide)},
+                                           {dm::atan2(t, 1.3 - t * 0.7), std::atan2(t, 1.3 - t * 0.7)}})
+            if (std::fabs(theirs) > 1e-300)
+                worst = std::max(worst, ulpsApart(mine, theirs));
+        worstPow = std::max(worstPow, ulpsApart(dm::pow(pos * 0.03, 1.42), std::pow(pos * 0.03, 1.42)));
+    }
+    CHECK(worst <= 4);
+    CHECK(worstPow <= 64);
+    CHECK(dm::atan2(1, 0) == 0.5 * dm::kPi && dm::atan2(0, -1) == dm::kPi && dm::pow(-2, 3) == -8 && dm::log2(8) == 3);
+    CHECK(dm::sin(0) == 0 && dm::cos(0) == 1 && dm::exp(0) == 1 && dm::log(1) == 0 && dm::hypot(3, 4) == 5);
+}
+
 int main()
 {
+    detMathIsPinnedAndAccurate();
     randomIsPinned();
     halvesMatchTheWhole();
     trianglesFaceUpAndMatchTheHeightQuery();

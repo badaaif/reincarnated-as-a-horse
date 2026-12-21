@@ -1,6 +1,6 @@
 # Reincarnated as a Horse
 
-An early Unreal Engine 5.9 game project featuring Naqeeb, a bay warmblood. The multiplayer arena uses Naqeeb’s low-poly skeletal mesh, four gaits and jump from the Blender diorama. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
+An early Unreal Engine 5.9 game project featuring Naqeeb, a bay warmblood. The multiplayer arena uses the [rigged bay horse](Art/RideNaqeeb/Naqeeb-Bay.blend) with Naqeeb’s four gaits and jump. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
 
 ## Build with friends
 
@@ -31,18 +31,38 @@ With this project open in Unreal Editor, run `./Tools/server.sh reload` after a 
 
 ## Ride Naqeeb
 
-The default RideNaqeeb feature uses the assets in `Content/Features/RideNaqeeb`. Run `./Tools/test-unit.sh HorseGame.RideNaqeeb` to check the skeleton and clip durations and `./Tools/test-server.sh RideNaqeebProbe` to check peer playback.
+Run `./Tools/test-unit.sh` for the riding properties. The tests compare two seconds of Unreal walking and steering against 240 FPS within 2 cm, exercise the camera and collision sweeps, and replay interrupted animation and feedback from 10 through 240 FPS with half-second stalls. The rail, network, and rendered checks are in [Verify the candidate](docs/contributing.md#verify-the-candidate).
 
-Gaits crossfade over 0.3 s, and jumps over 0.12 s. Naqeeb leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes while standing. The chase camera lags slightly, widens at a gallop and dips on landing. A warm Fresnel overlay brightens Naqeeb's sunlit edges. `Tools/RideNaqeeb/rim.py` creates it with the same editor command as the import below.
-
-To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/naqeeb`.
+The riding regressions also cover airborne steering, sliding down a wall, swept pivots, overhead beams, camera obstruction, a stalled launch and expiring buffered input. To replay the input and camera checks on two clients, run these commands separately.
 
 ```sh
-blender -b Art/Naqeeb-Diorama.blend --python-exit-code 1 -P Tools/RideNaqeeb/export.py
+./Tools/test-server.sh RidingStressProbe
+PROBE_FPS=30 ./Tools/test-server.sh RidingStressProbe
+MAP=/Game/Features/PineValley/PineTrail ./Tools/test-server.sh RidingStressProbe
+```
+
+In the arena the probe presses two gait keys together, switches gaits 20 times at 30 ms intervals, stalls the test clients for 180 ms during a gallop, then buffers a jump and boosts it. Both riders check the final camera against the horse, every tail cue, the spin and the return to rest. On PineTrail the probe rides the approach to the building and checks for a landing before turning away. Use the probe only in a test session. The deliberate stall is part of the arena check.
+
+The default RideNaqeeb feature uses the assets in `Content/Features/RideNaqeeb`. Run `./Tools/test-unit.sh HorseGame.RideNaqeeb` to check the skeleton and clip durations and `./Tools/test-server.sh RideNaqeebProbe` to check peer playback.
+
+Gaits crossfade over 0.3 s, and jumps over 0.12 s. Naqeeb leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes once when the horse stops. Changing gait at rest flicks the tail. A jump pressed up to 150 ms before touchdown is buffered. The chase camera lags slightly, widens at a gallop and dips on landing. Settings → Reduced Motion disables camera lag, widening and landing dip. A warm Fresnel overlay brightens Naqeeb's sunlit edges. `Tools/RideNaqeeb/rim.py` creates it with the same editor command as the import below.
+
+The playable [bay horse](Art/RideNaqeeb/Naqeeb-Bay.blend) uses the original 36-bone rig. The low-poly TripoSR reconstruction was fitted to the legs and body, with a remodeled head, neck, mane and tail. The wardrobe uses the same six material slots.
+
+To replace just the mesh, close the editor and run these commands from the project root. The FBX files go into `build/naqeeb`. Omit `-NaqeebMeshOnly` for a full import including the clips and materials.
+
+```sh
+blender -b Art/RideNaqeeb/Naqeeb-Bay.blend --python-exit-code 1 -P Tools/check_diorama.py -P Tools/RideNaqeeb/export.py
 "${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine/Binaries/Linux/UnrealEditor-Cmd" \
   "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/RideNaqeeb/import_naqeeb.py" \
-  -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
+  -NaqeebMeshOnly -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
 ```
+
+## Spin jump
+
+Double-tap Space while moving. The first tap jumps as usual. A second tap within 0.3 s, while Naqeeb is still rising, lifts the jump to about 2 m, and Naqeeb's head spins once on the neck. Friends see the jump and the spin. A late tap, a tap after the top of the jump, a tap while standing still or a second boost gives an ordinary jump. The SpinJump feature is on by default and sets the head angle through RideNaqeeb's `HeadSpin`.
+
+Run `./Tools/test-unit.sh HorseGame.SpinJump` for the rules and `./Tools/test-server.sh SpinJumpProbe` for a double tap, a late tap and a refused boost on the ground, seen from both clients.
 
 ## Low-poly Naqeeb
 
