@@ -37,13 +37,34 @@ The steps write to `build/horse-styles`:
 4. `export.py` writes `SK_Style_<Name>.fbx` for every style, such as `SK_Style_BellCollar.fbx`, skinned to Aster's 36-bone skeleton in centimetres with the same axes as `Tools/RideAster/export.py`.
 5. With `--preview`, `preview.py` renders the first two styles from four views and each accessory alone as `preview-<Name>.png`.
 
-## Next in Unreal
+## Wear styles in multiplayer
 
-Not yet done or tested in the engine.
+After a cold build, launch the server and each rider with the feature enabled.
 
-- Import the FBX files into `Content/Features/HorseStyles/` with `Aster_Skeleton` as the skeleton.
-- Add a `HorseStylesFeature` that gives each horse a replicated style choice and attaches the chosen meshes with `SetLeaderPoseComponent` on Aster's mesh. Keep it opt-in with `-PastureFeatures=HorseStyles`, so a horse wears nothing by default.
-- Check that a late joiner sees a friend's styles, and run the rendered gameplay check for the 80 FPS floor.
+```sh
+./Tools/server.sh run -PastureFeatures=HorseStyles
+./Tools/server.sh join 127.0.0.1:7777 -PastureFeatures=HorseStyles
+```
+
+Each rider starts bare. Press **H** for hats and headphones, **J** for glasses, **K** for neckwear and **L** for travel gear. Press again to cycle through the slot and back to empty. Travel gear cycles through saddlebags, bedroll, both and empty. The server owns the choices for the current horse. Friends joining later see the outfit. A new horse starts fresh.
+
+The checked-in meshes follow the existing animated Aster mesh. To regenerate after the Blender build, close the editor and run the following from the project root in an isolated checkout.
+
+```sh
+"${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine/Binaries/Linux/UnrealEditor-Cmd" \
+  "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/HorseStyles/import_styles.py" \
+  -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
+```
+
+## Verify
+
+```sh
+./Tools/test-unit.sh HorseGame.HorseStyles
+./Tools/test-server.sh HorseStyles HorseStylesProbe
+./Tools/HorseStyles/test-session.sh
+```
+
+The probe equips the crown, aviators, bandana and both travel pieces, checks the pose attachments on both horses and requests an invalid slot. The session test adds a late rider. For the [rendered check](../../docs/contributing.md#rendered-gameplay-check), enable HorseStyles,HorseStylesProbe,RailFixture,RailJumpProbe together. Inspect the dressed horses from the normal camera.
 
 ## Known limits
 
