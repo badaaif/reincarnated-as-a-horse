@@ -155,6 +155,27 @@ void solidsStayApart()
     }
 }
 
+// Solid ids name collision components on every peer, so two solids never share one, even inside a
+// blend where both presets place a stone or tree from the same cell.
+void solidIdsUnique()
+{
+    const biome::Preset presets[] = {biome::alpineMeadow(), biome::pineForest(), biome::dryGrassland()};
+    int dupes = 0;
+    for (uint64_t seed = 1; seed <= 40; ++seed)
+        for (int a = 0; a < 3; ++a)
+            for (int b = 0; b < 3; ++b)
+                if (a != b)
+                {
+                    genfield::Field f;
+                    f.seed = seed;
+                    f.layout.patchesX = 2, f.layout.patchesY = 2;
+                    std::set<uint64_t> ids;
+                    for (const biome::Solid& s : solidsOf(area(f, biome::transect(presets[a], presets[b], 200, 1800))))
+                        dupes += !ids.insert(s.id).second;
+                }
+    check(dupes == 0, "no two solids share an id in any transect");
+}
+
 // Grass along the join between patches is as dense as anywhere else: no stripe, no missing clumps.
 void noBorderStripes()
 {
@@ -422,6 +443,7 @@ int main()
 {
     ordersAgree();
     solidsStayApart();
+    solidIdsUnique();
     noBorderStripes();
     clusterOutside();
     flowersMoveNothing();
