@@ -113,6 +113,11 @@ struct Preset
     double treeSoil = 0;        // 0–1. How strongly thin soil thins trees.
     double understory = 0.6;    // keep fraction, 0–1.
     double deadwood = 0.4;      // keep fraction, 0–1.
+    double understoryCell = 110; // cm, 30–400. Candidate cell for shrubs, reeds and saplings.
+    double reedWetness = 0.8;   // wetness, 0–1. Reeds grow only on wetter ground.
+    // Old firs placed by name rather than scattered: field-local U on one side of the field's path
+    // (see woods::Landmark). Empty in the stock presets; a route preset uses it to mark a gateway.
+    std::vector<woods::Landmark> landmarks;
     woods::Tint tint = woods::Tint::Summer; // Visual only.
 };
 
@@ -291,6 +296,11 @@ inline std::string validate(const Preset& p)
     if (!range(p.treeSoil, 0, 1)) return bad("treeSoil", p.treeSoil, "0–1");
     if (!range(p.understory, 0, 1)) return bad("understory", p.understory, "a keep fraction of 0–1");
     if (!range(p.deadwood, 0, 1)) return bad("deadwood", p.deadwood, "a keep fraction of 0–1");
+    if (!range(p.understoryCell, 30, 400)) return bad("understoryCell", p.understoryCell, "30–400 cm");
+    if (!range(p.reedWetness, 0, 1)) return bad("reedWetness", p.reedWetness, "a wetness of 0–1");
+    for (const woods::Landmark& m : p.landmarks)
+        if (!std::isfinite(m.u) || (m.side != -1 && m.side != 1))
+            return bad("landmarks", m.u, "a finite field-local U with side -1 or +1");
     if (uint8_t(p.tint) > uint8_t(woods::Tint::Snow)) return p.name + ": unknown tint";
     return {};
 }
@@ -343,7 +353,11 @@ inline woods::Preset woodsPreset(const Preset& p)
     w.openDensity = w.groveDensity = p.trees;
     w.minSpacing = p.treeSpacing;
     w.clearings = p.clearings;
-    w.landmarks.clear(), w.gaps.clear(), w.protect.clear(); // The fixture's own landmarks are the woodland slice's.
+    w.understoryCell = p.understoryCell;
+    w.reedWetness = p.reedWetness;
+    // The woodland fixture's own landmarks, gaps and protected spots stay in its slice; a preset
+    // names its own landmarks, and overrides do the clearing.
+    w.landmarks = p.landmarks, w.gaps.clear(), w.protect.clear();
     w.tint = p.tint;
     return w;
 }
@@ -474,8 +488,10 @@ inline void addWoods(const genfield::Field& f, const woods::Preset& w, const woo
         p.id = p.group = presetId(i.id, preset);
         p.source = Source::Woods, p.kind = i.kind, p.variant = uint8_t(w.tint), p.preset = preset, p.owner = got.patch;
         p.at = {p.id, i.x, i.y, i.z, i.yaw, {i.scale, i.scale, i.scale}};
-        const bool tree = i.kind < woods::kTreeKinds &&
-                          genfield::key(f, treeLayer, int64_t(std::floor(i.x / w.treeCell)), int64_t(std::floor(i.y / w.treeCell))) == i.id;
+        // Landmark old firs come from their own layer, not the tree cells, but are trees all the same.
+        const bool tree = i.kind == woods::OldFir ||
+                          (i.kind < woods::kTreeKinds &&
+                           genfield::key(f, treeLayer, int64_t(std::floor(i.x / w.treeCell)), int64_t(std::floor(i.y / w.treeCell))) == i.id);
         p.layer = i.kind == woods::Stump || i.kind == woods::FallenLog ? Deadwood : tree ? Trees : Understory;
         p.crown = p.layer == Trees ? i.crownRadius : 0;
         const woods::Footprint& fp = i.footprint;
