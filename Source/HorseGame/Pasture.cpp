@@ -159,23 +159,71 @@ void AHorseRunner::Tick(float DeltaSeconds)
                 for (uint32 Order : Key->EventCounts[IE_Pressed])
                     Presses.Add({Order, static_cast<EHorseGait>(I)});
     Presses.Sort([](const FGaitPress& A, const FGaitPress& B) { return A.Order < B.Order; });
-    for (const auto& Press : Presses)
-        if (Gait != Press.Value)
+    auto& Input = RidingInput;
+    const bool Active = !PC->bShowMouseCursor && !PC->IsMoveInputIgnored();
+    const bool Mouse = !FRidingInput::Classic();
+    if (Mouse != Input.Mouse)
+    {
+        Input.Mouse = Mouse;
+        Input.Facing = false;
+        Input.Orbit = 0;
+        PC->SetControlRotation(FRotator(0, GetActorRotation().Yaw, 0));
+    }
+    const auto Down = [&](FKey K) { return Active && PC->IsInputKeyDown(K); };
+    const bool Slow = Mouse && (Down(EKeys::LeftShift) || Down(EKeys::RightShift));
+    const bool Fast = Mouse && (Down(EKeys::LeftControl) || Down(EKeys::RightControl));
+    if (Active)
+        for (const auto& Press : Presses)
         {
-            RequestGait(Press.Value);
-            GaitSelected.Broadcast(Gait);
+            if (Input.BeforeModifier.IsSet())
+                Input.BeforeModifier = uint8(Press.Value);
+            else if (Gait != Press.Value)
+            {
+                RequestGait(Press.Value);
+                GaitSelected.Broadcast(Gait);
+            }
         }
-    const float Forward = PC->IsInputKeyDown(EKeys::W) && !PC->IsInputKeyDown(EKeys::S);
-    const float Turn = PC->IsInputKeyDown(EKeys::D) - PC->IsInputKeyDown(EKeys::A);
+    if (Slow || Fast)
+    {
+        if (!Input.BeforeModifier.IsSet())
+            Input.BeforeModifier = uint8(Gait);
+        RequestGait(Slow ? EHorseGait::Walk : EHorseGait::Gallop);
+    }
+    else if (Input.BeforeModifier.IsSet())
+    {
+        RequestGait(EHorseGait(Input.BeforeModifier.GetValue()));
+        Input.BeforeModifier.Reset();
+    }
+
+    const int Turn = int(Down(EKeys::D)) - int(Down(EKeys::A));
+    const int Forward = int(Down(EKeys::W)) - int(Down(EKeys::S));
     auto* Movement = CastChecked<URidingMovement>(GetCharacterMovement());
-    Movement->Steering = Forward ? int8(Turn) : 0;
-    AddMovementInput(GetActorForwardVector().RotateAngleAxis(Turn * 45.f, FVector::UpVector), Forward);
+    Movement->Steering = 0;
+    if (Mouse && Active)
+    {
+        float X = 0, Y = 0;
+        PC->GetInputMouseDelta(X, Y);
+        const bool Free = Down(EKeys::LeftAlt) || Down(EKeys::RightAlt);
+        float Yaw = PC->GetControlRotation().Yaw;
+        Input.Look(Yaw, X * 2.f, Y * 2.f, PC->GetInputAnalogKeyState(EKeys::MouseWheelAxis), Free, DeltaSeconds);
+        if (PC->WasInputKeyJustPressed(EKeys::F5))
+            Input.Cycle();
+        Input.Facing |= Forward || Turn || (!Free && X != 0);
+        PC->SetControlRotation(FRotator(0, Yaw, 0));
+        AddMovementInput(FRidingInput::Direction(Yaw, Forward, Turn));
+    }
+    else if (!Mouse && Forward > 0)
+    {
+        Movement->Steering = int8(Turn);
+        AddMovementInput(GetActorForwardVector().RotateAngleAxis(Turn * 45.f, FVector::UpVector));
+    }
+    Movement->FaceController = Mouse && Input.Facing;
     if (bReleaseBufferedJump)
     {
         StopJumping();
         bReleaseBufferedJump = false;
     }
-    if (JumpBuffer.Consume(PC->WasInputKeyJustPressed(EKeys::SpaceBar), Movement->IsMovingOnGround(), DeltaSeconds))
+    if (JumpBuffer.Consume(Active && PC->WasInputKeyJustPressed(EKeys::SpaceBar), Movement->IsMovingOnGround(), DeltaSeconds))
     {
         Jump();
         bReleaseBufferedJump = true;
