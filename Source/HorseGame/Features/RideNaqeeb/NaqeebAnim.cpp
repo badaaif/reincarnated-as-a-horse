@@ -60,6 +60,17 @@ bool FNaqeebAnimProxy::Evaluate(FPoseContext& Output)
     // were oriented in Blender. The model faces -X; +Y is lateral and +Z is up.
     const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
 
+    for (const FNaqeebBoneTurn& Turn : Pose.Turns)
+    {
+        const FCompactPoseBoneIndex Bone = FindBone(Bones, Turn.Bone);
+        if (Bone == INDEX_NONE)
+            continue;
+        const FQuat Parent = ParentRotation(Output.Pose, Bone);
+        FTransform& Local = Output.Pose[Bone];
+        Local.SetRotation((Parent.Inverse() * Turn.Turn * Parent * Local.GetRotation()).GetNormalized());
+        Local.AddToTranslation(Parent.UnrotateVector(Turn.Shift));
+    }
+
     // The head turns at the poll and carries the ears and anything worn on it.
     if (!FMath::IsNearlyZero(Pose.HeadSpin))
     {

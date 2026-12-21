@@ -19,7 +19,18 @@ def pigment():
         return u.load_asset(path)
     mat = tools.create_asset("BayPigment", dest, u.Material, u.MaterialFactoryNew())
     properties = u.MaterialProperty
-    color = edit.create_material_expression(mat, u.MaterialExpressionVertexColor, -400, 0)
+    vertex = edit.create_material_expression(mat, u.MaterialExpressionVertexColor, -1050, 0)
+    dyed = edit.create_material_expression(mat, u.MaterialExpressionLinearInterpolate, -710, -260)
+    for name, pin, y in (("CoatColor", "A", -430), ("MuzzleColor", "B", -240)):
+        param = edit.create_material_expression(mat, u.MaterialExpressionVectorParameter, -1050, y)
+        param.set_editor_property("parameter_name", name)
+        assert edit.connect_material_expressions(param, "", dyed, pin)
+    assert edit.connect_material_expressions(vertex, "A", dyed, "Alpha")
+    use_tint = edit.create_material_expression(mat, u.MaterialExpressionScalarParameter, -710, 140)
+    use_tint.set_editor_property("parameter_name", "UseCoat")
+    color = edit.create_material_expression(mat, u.MaterialExpressionLinearInterpolate, -420, -100)
+    for source, pin in ((vertex, "A"), (dyed, "B"), (use_tint, "Alpha")):
+        assert edit.connect_material_expressions(source, "", color, pin)
     assert edit.connect_material_property(color, "", properties.MP_BASE_COLOR)
     # Preserve the copper in shadow underneath the pine canopy.
     fill = edit.create_material_expression(mat, u.MaterialExpressionMultiply, -170, 60)
