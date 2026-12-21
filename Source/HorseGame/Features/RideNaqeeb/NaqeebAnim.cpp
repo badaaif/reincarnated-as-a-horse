@@ -19,14 +19,22 @@ bool FNaqeebAnimProxy::Evaluate(FPoseContext& Output)
         FAnimationPoseData Data(Into);
         Clip->GetAnimationPose(Data, FAnimExtractContext(double(Time), false, {}, true));
     };
-    Sample(Pose.To, Pose.ToTime, Output);
-    if (Pose.Alpha < 1)
+    float Total = 0;
+    for (int32 I = 0; I < 6; ++I)
     {
-        FPoseContext Previous(Output);
-        Sample(Pose.From, Pose.FromTime, Previous);
-        FAnimationPoseData Blended(Output);
-        FAnimationPoseData Other(Previous);
-        FAnimationRuntime::BlendTwoPosesTogetherInPlace(Blended, Other, Pose.Alpha);
+        const float Weight = Pose.Weights[I];
+        if (Weight <= 0)
+            continue;
+        if (Total == 0)
+            Sample(Pose.Clips[I], Pose.Times[I], Output);
+        else
+        {
+            FPoseContext Layer(Output);
+            Sample(Pose.Clips[I], Pose.Times[I], Layer);
+            FAnimationPoseData Blended(Output), Other(Layer);
+            FAnimationRuntime::BlendTwoPosesTogetherInPlace(Blended, Other, Total / (Total + Weight));
+        }
+        Total += Weight;
     }
 
     // Rotate each tail bone about component-space axes, so the offset is independent of how

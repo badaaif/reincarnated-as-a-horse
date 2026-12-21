@@ -31,9 +31,11 @@ With this project open in Unreal Editor, run `./Tools/server.sh reload` after a 
 
 ## Ride Naqeeb
 
+Run `./Tools/test-unit.sh` for the riding properties. The tests compare two seconds of Unreal walking and steering against 240 FPS within 2 cm, exercise the camera and collision sweeps, and replay interrupted animation and feedback from 10 through 240 FPS with half-second stalls. The rail, network, and rendered checks are in [Verify the candidate](docs/contributing.md#verify-the-candidate).
+
 The default RideNaqeeb feature uses the assets in `Content/Features/RideNaqeeb`. Run `./Tools/test-unit.sh HorseGame.RideNaqeeb` to check the skeleton and clip durations and `./Tools/test-server.sh RideNaqeebProbe` to check peer playback.
 
-Gaits crossfade over 0.3 s, and jumps over 0.12 s. Naqeeb leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes while standing. The chase camera lags slightly, widens at a gallop and dips on landing. A warm Fresnel overlay brightens Naqeeb's sunlit edges. `Tools/RideNaqeeb/rim.py` creates it with the same editor command as the import below.
+Gaits crossfade over 0.3 s, and jumps over 0.12 s. Naqeeb leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes once when the horse stops. Changing gait at rest flicks the tail. A jump pressed up to 150 ms before touchdown is buffered. The chase camera lags slightly, widens at a gallop and dips on landing. Settings → Reduced Motion disables camera lag, widening and landing dip. A warm Fresnel overlay brightens Naqeeb's sunlit edges. `Tools/RideNaqeeb/rim.py` creates it with the same editor command as the import below.
 
 To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/naqeeb`.
 

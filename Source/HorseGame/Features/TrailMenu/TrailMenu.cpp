@@ -1,5 +1,6 @@
 #include "Features/TrailMenu/TrailMenu.h"
 #include "Camera/CameraActor.h"
+#include "Features/RideNaqeeb/RidingFeel.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameViewportClient.h"
@@ -126,7 +127,7 @@ class STrailMenu final : public SLeafWidget
             Rows = {TEXT("BACK")};
             break;
         case EPage::Settings:
-            Rows = {TEXT(""), TEXT(""), TEXT("BACK")};
+            Rows = {TEXT(""), TEXT(""), TEXT(""), TEXT("BACK")};
             break;
         }
         Invalidate(EInvalidateWidgetReason::Paint);
@@ -161,6 +162,12 @@ class STrailMenu final : public SLeafWidget
             break;
         case EPage::Settings:
             if (Selected == 2)
+            {
+                GConfig->SetBool(TEXT("Riding"), TEXT("ReducedMotion"), !Riding::ReducedMotion(), GGameUserSettingsIni);
+                GConfig->Flush(false, GGameUserSettingsIni);
+                break;
+            }
+            if (Selected == 3)
             {
                 Back();
                 break;
@@ -357,6 +364,8 @@ int32 STrailMenu::OnPaint(const FPaintArgs &, const FGeometry &G, const FSlateRe
             auto *Settings = UGameUserSettings::GetGameUserSettings();
             if (I == 0)
                 Text = Settings->IsVSyncEnabled() ? TEXT("VSYNC     ON") : TEXT("VSYNC     OFF");
+            if (I == 2)
+                Text = Riding::ReducedMotion() ? TEXT("REDUCED MOTION     ON") : TEXT("REDUCED MOTION     OFF");
             if (I == 1)
             {
                 const TCHAR *Levels[] = {TEXT("LOW"), TEXT("MEDIUM"), TEXT("HIGH"), TEXT("EPIC"), TEXT("CINEMATIC")};

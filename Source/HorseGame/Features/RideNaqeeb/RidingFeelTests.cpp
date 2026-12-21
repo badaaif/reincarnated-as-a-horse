@@ -1,0 +1,178 @@
+#include "Features/RideNaqeeb/RidingFeel.h"
+#include "Misc/AutomationTest.h"
+#include "Pasture.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+namespace
+{
+constexpr auto FeelFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideResponse, "HorseGame.RideNaqeeb.SpringResponse", FeelFlags)
+bool FRideResponse::RunTest(const FString&)
+{
+    for (int32 Rate = 10; Rate <= 240; ++Rate)
+    {
+        const float Dt = 1.f / Rate;
+        Riding::FSpring Swing, Dip{0, -170}, Squash{0, -1.4f};
+        float Fov = 90, Lean = 0, Lift = 0, Pitch = 0;
+        float Low = 0, Compression = 0, High = 0;
+        for (int32 I = 0; I < Rate; ++I)
+        {
+            Swing.Step(Dt, 25, 60, 8);
+            Dip.Step(Dt, 0, 60, 10);
+            Squash.Step(Dt, 0, 170, 14);
+            Fov = Riding::Ease(Fov, 99, 2.5f, Dt);
+            Lean = Riding::Ease(Lean, 13, 5, Dt);
+            Lift = Riding::Ease(Lift, 26, 4, Dt);
+            Pitch = Riding::Ease(Pitch, 10, 6, Dt);
+            Low = FMath::Min(Low, Dip.Value);
+            Compression = FMath::Min(Compression, Squash.Value);
+            High = FMath::Max(High, Swing.Value);
+        }
+        TestTrue(TEXT("Visible landing, body and tail"),
+                 Low < -9 && Low > -11 && Compression < -.05f && Compression > -.065f && High > 28 && High < 30);
+        TestTrue(TEXT("Visible zoom, lean, lift and pitch"), Fov > 98 && Lean > 12 && Lift > 25 && Pitch > 9);
+        Riding::FSpring Reference{0, -170};
+        Reference.Step(.5f, 0, 60, 10);
+        Reference.Step(.5f, 0, 60, 10);
+        TestTrue(TEXT("500 ms partitions agree"), FMath::Abs(Dip.Value - Reference.Value) < .0001f);
+        for (int32 I = 0; I < 6 * Rate; ++I)
+        {
+            Swing.Step(Dt, 0, 60, 8);
+            Fov = Riding::Ease(Fov, 90, 2.5f, Dt);
+            Lean = Riding::Ease(Lean, 0, 5, Dt);
+            Lift = Riding::Ease(Lift, 0, 4, Dt);
+            Pitch = Riding::Ease(Pitch, 0, 6, Dt);
+        }
+        if (Swing.Value || Swing.Velocity || Fov != 90 || Lean || Lift || Pitch)
+            AddError(FString::Printf(TEXT("Residual at %d FPS, FOV %.8f"), Rate, Fov));
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideFollow, "HorseGame.RideNaqeeb.Follow", FeelFlags)
+bool FRideFollow::RunTest(const FString&)
+{
+    for (int32 Rate = 10; Rate <= 240; ++Rate)
+    {
+        Riding::FFollow Follow;
+        Follow.Step(FVector::ZeroVector, 0, 0, false);
+        for (int32 I = 1; I <= Rate; ++I)
+            Follow.Step({772. * I / Rate, 0, 0}, FRotator::NormalizeAxis(270. * I / Rate), 1.f / Rate, false);
+        Follow.Step({1158, 0, 0}, 45, .5f, false);
+        TestTrue(TEXT("Constant gallop and yaw through hitch"),
+                 FMath::Abs(Follow.Offset.X + 772. / 9 * (1 - FMath::Exp(-13.5))) < .001 &&
+                 FMath::Abs(Follow.YawOffset + 45 * (1 - FMath::Exp(-9.))) < .001);
+        for (int32 I = 0; I < 3 * Rate; ++I)
+            Follow.Step({1158, 0, 0}, 45, 1.f / Rate, false);
+        TestTrue(TEXT("No drift at rest"), Follow.Offset.IsZero() && Follow.YawOffset == 0);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideCuts, "HorseGame.RideNaqeeb.Cuts", FeelFlags)
+bool FRideCuts::RunTest(const FString&)
+{
+    for (int32 Rate = 10; Rate <= 240; ++Rate)
+    {
+        Riding::FFollow State;
+        const float Dt = 1.f / Rate;
+        State.Step({0, 0, 0}, -130, Dt, false);
+        State.Limit(.25f, Dt);
+        TestTrue(TEXT("Title cut"), State.Step({0, 0, 0}, 0, .5f, false));
+        TestTrue(TEXT("No stale arm"), State.Reach == 1 && !State.YawOffset);
+        State.Step({20, 0, 0}, 4, Dt, false);
+        TestTrue(TEXT("Teleport"), State.Step({2000, 0, 0}, 6, .5f, false));
+        State.Step({2010, 0, 0}, 10, Dt, true);
+        TestTrue(TEXT("Reduced motion disables both lags"), State.Offset.IsZero() && !State.YawOffset);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideTransitions, "HorseGame.RideNaqeeb.InterruptedBlends", FeelFlags)
+bool FRideTransitions::RunTest(const FString&)
+{
+    FRandomStream Random(461);
+    for (int32 Rate = 10; Rate <= 240; ++Rate)
+    {
+        Riding::FBlend State;
+        State.Step(0, .5f, 0, 0);
+        State.Step(1, 1.f / 30, 0, 0);
+        State.Step(3, 1.f / 60, 0, 0);
+        TestTrue(TEXT("Walk survives interrupted trot"), State.Weights[0] > .95f);
+        for (int32 I = 0; I < Rate; ++I)
+        {
+            const int32 Next = Random.RandRange(0, 5);
+            const auto Before = State;
+            State.Step(Next, 1.f / Rate, .5f, 90);
+            float Sum = 0;
+            for (int32 J = 0; J < 6; ++J)
+            {
+                Sum += State.Weights[J];
+                if (State.Weights[J] < 0 || FMath::Abs(State.Weights[J] - Before.Weights[J]) > 1.5f / (Rate * State.Duration) + .0001f)
+                    return false;
+            }
+            if (FMath::Abs(Sum - 1) > .0001f)
+                return false;
+        }
+        State.Step(5, .5f, 0, 0);
+        TestEqual(TEXT("Exact standing pose"), State.Weights[5], 1.f);
+        TestTrue(TEXT("Downshift cannot spin walk"), Riding::FBlend::PlayRate(772, 153) <= 1.25f);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideHeight, "HorseGame.RideNaqeeb.Pelvis", FeelFlags)
+bool FRideHeight::RunTest(const FString&)
+{
+    for (int32 Rate = 10; Rate <= 240; ++Rate)
+    {
+        Riding::FBlend State;
+        for (int32 Next : {1, 4, 0, 3, 4, 5})
+        {
+            State.Step(Next, 1.f / Rate, Next == 4 ? .515f : 0, Next == 4 ? 90 : 0);
+            TestTrue(TEXT("Cancel only the visible jump arc"), FMath::Abs(State.Offset() - State.Weights[4] * 90) < .001f);
+        }
+        State.Step(5, .5f, 0, 0);
+        TestEqual(TEXT("No landing offset"), State.Offset(), 0.f);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideRapid, "HorseGame.RideNaqeeb.OverlappingFeedback", FeelFlags)
+bool FRideRapid::RunTest(const FString&)
+{
+    for (int32 Rate = 10; Rate <= 240; ++Rate)
+    {
+        Riding::FImpact State;
+        FRidingJumpBuffer Buffer;
+        float Cue = 0;
+        const float Dt = 1.f / Rate;
+        TestFalse(TEXT("No midair jump"), Buffer.Consume(true, false, Dt));
+        TestTrue(TEXT("Queued jump fires once"), Buffer.Consume(false, true, Dt) && !Buffer.Consume(false, true, Dt));
+        Buffer.Consume(true, false, Dt);
+        Buffer.Consume(false, false, .5f);
+        TestFalse(TEXT("Expired jump"), Buffer.Consume(false, true, Dt));
+        for (int32 I = 0; I < 32; ++I)
+        {
+            const float Step = I % 5 ? Dt : .5f;
+            State.Step(Step, true, 420);
+            TestTrue(TEXT("Takeoff visible"), State.Squash.Value > .002f);
+            State.Step(Step, true, -420);
+            State.Step(Step, false, 0);
+            Cue = Riding::GaitCue(I % 4, (I + 1) % 4, Cue, Step);
+            TestTrue(TEXT("Every landing and standing cue reads"), State.Squash.Value < -.004f &&
+                     State.Dip.Value < -.5f && State.Dip.Value > -11 && Cue >= 9 && Cue <= 18);
+        }
+        for (int32 I = 0; I < Rate * 4; ++I)
+        {
+            State.Step(Dt, false, 0);
+            Cue = Riding::GaitCue(1, 1, Cue, Dt);
+        }
+        TestTrue(TEXT("Exact rest after overlapping edges"), !State.Dip.Value && !State.Dip.Velocity &&
+                 !State.Squash.Value && !State.Squash.Velocity && !Cue);
+    }
+    return true;
+}
+#endif

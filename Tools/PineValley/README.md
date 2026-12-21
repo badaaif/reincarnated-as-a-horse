@@ -7,7 +7,7 @@ MAP=/Game/Features/PineValley/PineTrail ./Tools/server.sh run
 ./Tools/server.sh join
 ```
 
-Run the join command in another terminal. Ride straight across the bridge, then follow the bend between the cabins. The stream is shallow solid scenery. Grass, pebbles and branches have no collision. Add `-PastureFeatures=PinePostcard` after the client address for a gameplay screenshot five seconds after loading. Add `-PineTour` as well to gallop up the trail and canter back, capturing a frame every two seconds, or `-PineStream` to wade into the stream beside the bridge. `-PineRide` drives the tour route in a loop without capturing, for a second horse or a performance run.
+Run the join command in another terminal. Ride straight across the bridge, then follow the bend between the cabins. The stream is shallow solid scenery. Grass and pebbles stay passable. The camera retracts around tree crowns, and stream boulders block both the horse and camera. Add `-PastureFeatures=PinePostcard` after the client address for a gameplay screenshot five seconds after loading. Add `-PineTour` as well to gallop up the trail and canter back, capturing a frame every two seconds, or `-PineStream` to wade into the stream beside the bridge. `-PineRide` drives the tour route in a loop without capturing, for a second horse or a performance run.
 
 Check both riders crossing the bridge and clearing or hitting the optional test rail.
 
