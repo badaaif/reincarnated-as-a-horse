@@ -7,9 +7,12 @@
 // transform, a crown radius and, for substantial wood, a solid footprint. How each kind's branches
 // are built stays in Tools/WoodlandCover/trees.py and the adapter's mesh choice.
 //
-// Trees keep a minimum spacing without depending on build order: a candidate survives only if no
-// suitable candidate within the spacing has a higher priority, and the check reads candidates from
-// neighbouring patches too. Two patches built in either order therefore agree at their join.
+// Trees keep a minimum spacing without depending on build order. Suitable candidates are bucketed
+// into world blocks one spacing wide and resolved greedily, highest priority first, in four phases
+// of a 2x2 block colouring. Blocks of one phase are a whole block apart, so they never compete, and a
+// block's result depends only on blocks within three of it. Planning a patch reads that fixed halo,
+// so two patches built in either order agree at their join, and a candidate only yields to trees
+// that actually stand: more candidates mean more trees, so a preset's density controls the stand.
 #include "Features/GenerationField/Field.h"
 #include <array>
 
@@ -139,7 +142,7 @@ struct PatchWoods
 {
     std::string error;
     genfield::PatchId patch;
-    std::vector<Item> items; // Trees first, then understory, then deadwood, each in candidate order.
+    std::vector<Item> items; // Landmarks, trees by id, then understory and deadwood in candidate order.
     double canopy = 0;       // Share of the patch under a crown.
     bool ok() const { return error.empty(); }
     size_t count(Kind k) const
@@ -158,6 +161,9 @@ inline const uint32_t kTrees = genfield::layerId("WoodlandTrees"), kUnder = genf
                       kClearing = genfield::layerId("WoodlandClearing");
 
 inline double localU(const genfield::Field& f, double x) { return x - f.layout.originX; }
+// Squared-distance tests: exactly rounded on every platform, unlike std::hypot.
+inline bool within(double dx, double dy, double r) { return dx * dx + dy * dy < r * r; }
+inline double distance(double dx, double dy) { return std::sqrt(dx * dx + dy * dy); }
 inline double localV(const genfield::Field& f, double y) { return y - f.layout.originY; }
 
 // Nothing solid within `clear` of the path's shoulder or the keep-out, or inside a protected circle.
@@ -167,10 +173,10 @@ inline bool clearOfRoutes(const genfield::Field& f, const Preset& p, double x, d
     const double u = localU(f, x), v = localV(f, y);
     if (std::abs(v - genfield::detail::pathCentre(l, u)) < l.pathHalfWidth + l.pathFeather + clear)
         return false;
-    if (std::hypot(u - l.keepOutX, v - l.keepOutY) < l.keepOutRadius + clear)
+    if (within(u - l.keepOutX, v - l.keepOutY, l.keepOutRadius + clear))
         return false;
     for (const Circle& c : p.protect)
-        if (std::hypot(u - c.u, v - c.v) < c.radius + clear)
+        if (within(u - c.u, v - c.v, c.radius + clear))
             return false;
     return true;
 }
@@ -179,7 +185,7 @@ inline bool inGap(const genfield::Field& f, const Preset& p, double x, double y)
 {
     const double u = localU(f, x), v = localV(f, y);
     for (const Circle& c : p.gaps)
-        if (std::hypot(u - c.u, v - c.v) < c.radius)
+        if (within(u - c.u, v - c.v, c.radius))
             return true;
     return genfield::detail::noise(f, kClearing, x, y, 700) > 1 - p.clearings;
 }
@@ -275,48 +281,74 @@ inline std::vector<Seed> suitable(const genfield::Field& f, const Preset& p, gen
     return out;
 }
 
-inline bool contains(const genfield::Field& f, genfield::PatchId patch, double x, double y)
-{
-    return genfield::patchAt(f, x, y) == patch;
-}
+inline int64_t floorDiv(double value, double size) { return int64_t(std::floor(value / size)); }
 
-// Trees whose trunks stand in the given patches, spaced against every neighbour.
-inline std::vector<Item> trees(const genfield::Field& f, const Preset& p, genfield::PatchId patch, std::string& error)
+// Trees whose trunks stand in patches x0..x1, y0..y1, spaced against every neighbour.
+inline std::vector<Item> treesIn(const genfield::Field& f, const Preset& p, int64_t x0, int64_t y0, int64_t x1, int64_t y1,
+                                 std::string& error)
 {
-    std::vector<Seed> near = landmarks(f, p);
-    for (int64_t dy = -1; dy <= 1; ++dy)
-        for (int64_t dx = -1; dx <= 1; ++dx)
-        {
-            std::vector<Seed> more = suitable(f, p, {patch.x + dx, patch.y + dy}, error);
-            if (!error.empty())
-                return {};
-            near.insert(near.end(), more.begin(), more.end());
-        }
-    std::vector<Item> out;
-    for (const Seed& s : near)
-    {
-        if (!contains(f, patch, s.at.x, s.at.y))
-            continue;
-        bool beaten = false;
-        for (const Seed& o : near)
-            if (o.at.id != s.at.id && o.priority > s.priority && std::hypot(o.at.x - s.at.x, o.at.y - s.at.y) < p.minSpacing * (o.kind == OldFir ? 1.4 : 1.0))
+    const double size = f.layout.patchSize, block = p.minSpacing;
+    constexpr int64_t kHalo = 3; // Phases minus one: how far a block's result can reach.
+    const int64_t bx0 = floorDiv(double(x0) * size, block) - kHalo, bx1 = floorDiv(double(x1 + 1) * size, block) + kHalo;
+    const int64_t by0 = floorDiv(double(y0) * size, block) - kHalo, by1 = floorDiv(double(y1 + 1) * size, block) + kHalo;
+    const int64_t wide = bx1 - bx0 + 1, high = by1 - by0 + 1;
+    std::vector<std::vector<Seed>> blocks(size_t(wide * high));
+    for (int64_t py = floorDiv(double(by0) * block, size); py <= floorDiv(double(by1 + 1) * block, size); ++py)
+        for (int64_t px = floorDiv(double(bx0) * block, size); px <= floorDiv(double(bx1 + 1) * block, size); ++px)
+            for (const Seed& s : suitable(f, p, {px, py}, error))
             {
-                beaten = true;
-                break;
+                const int64_t bx = floorDiv(localU(f, s.at.x), block), by = floorDiv(localV(f, s.at.y), block);
+                if (bx >= bx0 && bx <= bx1 && by >= by0 && by <= by1)
+                    blocks[size_t((by - by0) * wide + (bx - bx0))].push_back(s);
             }
-        if (!beaten)
+    if (!error.empty())
+        return {};
+    std::vector<Seed> standing = landmarks(f, p);
+    const size_t fixed = standing.size();
+    for (int phase = 0; phase < 4; ++phase)
+        for (int64_t by = by0; by <= by1; ++by)
+            for (int64_t bx = bx0; bx <= bx1; ++bx)
+            {
+                if (int((bx & 1) + 2 * (by & 1)) != phase)
+                    continue;
+                std::vector<Seed>& here = blocks[size_t((by - by0) * wide + (bx - bx0))];
+                std::sort(here.begin(), here.end(), [](const Seed& a, const Seed& b)
+                          { return a.priority != b.priority ? a.priority > b.priority : a.at.id < b.at.id; });
+                for (const Seed& s : here)
+                {
+                    bool beaten = false;
+                    for (const Seed& o : standing)
+                        if (within(o.at.x - s.at.x, o.at.y - s.at.y, p.minSpacing * (o.kind == OldFir ? 1.4 : 1.0)))
+                        {
+                            beaten = true;
+                            break;
+                        }
+                    if (!beaten)
+                        standing.push_back(s);
+                }
+            }
+    // Landmarks first, then scattered trees by id: a stable order whatever the request.
+    std::sort(standing.begin() + std::ptrdiff_t(fixed), standing.end(), [](const Seed& a, const Seed& b) { return a.at.id < b.at.id; });
+    std::vector<Item> out;
+    for (const Seed& s : standing)
+    {
+        const genfield::PatchId at = genfield::patchAt(f, s.at.x, s.at.y);
+        if (at.x >= x0 && at.x <= x1 && at.y >= y0 && at.y <= y1)
             out.push_back(makeItem(f, s.at.id, s.kind, s.at.x, s.at.y, s.yaw, s.scale));
     }
-    // Landmarks first, then scattered trees, each in a stable order.
-    std::stable_sort(out.begin(), out.end(), [](const Item& a, const Item& b) { return (a.kind == OldFir) > (b.kind == OldFir); });
     return out;
+}
+
+inline std::vector<Item> trees(const genfield::Field& f, const Preset& p, genfield::PatchId patch, std::string& error)
+{
+    return treesIn(f, p, patch.x, patch.y, patch.x, patch.y, error);
 }
 
 inline double nearestTrunk(const std::vector<Item>& trees, double x, double y)
 {
     double best = 1e18;
     for (const Item& t : trees)
-        best = std::min(best, std::hypot(t.x - x, t.y - y) - t.footprint.radius);
+        best = std::min(best, distance(t.x - x, t.y - y) - t.footprint.radius);
     return best;
 }
 } // namespace detail
@@ -327,17 +359,13 @@ inline PatchWoods plan(const genfield::Field& f, const Preset& p, genfield::Patc
     out.patch = patch;
     if (!(p.treeCell >= 50 && p.minSpacing > 0 && p.understoryCell >= 30 && p.deadwoodCell >= 100))
         return out.error = "preset cells must be at least 50, 30 and 100 cm", out;
-    out.items = detail::trees(f, p, patch, out.error);
-    if (!out.error.empty())
-        return out.items.clear(), out;
     // Trees in this patch and its neighbours, for understory and deadwood near the edge.
-    std::vector<Item> around;
-    for (int64_t dy = -1; dy <= 1; ++dy)
-        for (int64_t dx = -1; dx <= 1; ++dx)
-        {
-            std::vector<Item> t = dx || dy ? detail::trees(f, p, {patch.x + dx, patch.y + dy}, out.error) : out.items;
-            around.insert(around.end(), t.begin(), t.end());
-        }
+    const std::vector<Item> around = detail::treesIn(f, p, patch.x - 1, patch.y - 1, patch.x + 1, patch.y + 1, out.error);
+    if (!out.error.empty())
+        return out;
+    for (const Item& t : around)
+        if (genfield::patchAt(f, t.x, t.y) == patch)
+            out.items.push_back(t);
     // Understory: shrubs along forest edges, reeds on damp ground. Neither blocks a horse.
     const genfield::Placement under = genfield::candidates(f, {detail::kUnder, p.understoryCell, 0.05, 0, 0.8}, patch);
     for (const genfield::Candidate& c : under.items)
@@ -387,7 +415,7 @@ inline PatchWoods plan(const genfield::Field& f, const Preset& p, genfield::Patc
             const double x = l.originX + double(patch.x) * l.patchSize + gx, y = l.originY + double(patch.y) * l.patchSize + gy;
             ++all;
             for (const Item& t : around)
-                if (t.kind < kTreeKinds && std::hypot(t.x - x, t.y - y) < t.crownRadius)
+                if (t.kind < kTreeKinds && detail::within(t.x - x, t.y - y, t.crownRadius))
                 {
                     ++covered;
                     break;
