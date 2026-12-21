@@ -147,17 +147,15 @@ void AMeadowLight::BeginPlay()
                 Sky->SetRootComponent(Atmosphere);
                 Atmosphere->RegisterComponent();
             }
-        // Deferred, so mobility and capture settings are in place before the component registers.
-        FActorSpawnParameters Deferred = Params;
-        Deferred.bDeferConstruction = true;
-        if (auto* Fill = World.SpawnActor<ASkyLight>(ASkyLight::StaticClass(), FTransform::Identity, Deferred))
+        // Native components register while the actor spawns, so settings go through the setters,
+        // which mark the render state dirty, rather than raw field writes.
+        if (auto* Fill = World.SpawnActor<ASkyLight>(ASkyLight::StaticClass(), FTransform::Identity, Params))
         {
             USkyLightComponent* Light = Fill->GetLightComponent();
-            Light->Mobility = EComponentMobility::Movable;
-            Light->bRealTimeCapture = false;
-            Light->Intensity = Preset.skyIntensity;
-            Light->LowerHemisphereColor = FLinearColor(0.12f, 0.14f, 0.1f);
-            Fill->FinishSpawning(FTransform::Identity);
+            Light->SetMobility(EComponentMobility::Movable);
+            Light->bRealTimeCapture = false; // The default; picked up by the setters below.
+            Light->SetIntensity(Preset.skyIntensity);
+            Light->SetLowerHemisphereColor(FLinearColor(0.12f, 0.14f, 0.1f));
         }
     }
     if (!TActorIterator<AExponentialHeightFog>(&World))
@@ -168,11 +166,9 @@ void AMeadowLight::BeginPlay()
             Haze->SetFogHeightFalloff(Preset.fogFalloff);
             Haze->SetFogInscatteringColor(FLinearColor(0.55f, 0.65f, 0.8f));
         }
-    // Deferred: the world sorts volumes by priority when they register, so Priority and bUnbound
-    // must be set before FinishSpawning or a map volume above priority 0 would still win.
-    FActorSpawnParameters DeferredVolume = Params;
-    DeferredVolume.bDeferConstruction = true;
-    if (auto* Volume = World.SpawnActor<APostProcessVolume>(APostProcessVolume::StaticClass(), FTransform::Identity, DeferredVolume))
+    // The world sorts volumes by priority when they register, which happens during the spawn itself,
+    // so after Priority is set the volume is removed and inserted again to take its sorted place.
+    if (auto* Volume = World.SpawnActor<APostProcessVolume>(APostProcessVolume::StaticClass(), FTransform::Identity, Params))
     {
         // Locked exposure: the histogram's minimum and maximum are the same EV100, with no extra bias.
         Volume->bUnbound = true;
@@ -184,7 +180,8 @@ void AMeadowLight::BeginPlay()
         S.AutoExposureBias = 0.f;
         S.bOverride_BloomIntensity = true;
         S.BloomIntensity = float(Preset.bloom);
-        Volume->FinishSpawning(FTransform::Identity);
+        World.RemovePostProcessVolume(Volume);
+        World.InsertPostProcessVolume(Volume);
     }
 }
 
