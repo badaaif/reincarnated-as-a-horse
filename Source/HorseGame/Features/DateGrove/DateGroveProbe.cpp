@@ -4,6 +4,7 @@
 #include "EngineUtils.h"
 #include "Features/DateGrove/DateGrove.h"
 #include "Features/RideNaqeeb/RideNaqeeb.h"
+#include "Features/PineValley/ValleyMotion.h"
 #include "Pasture.h"
 
 namespace
@@ -53,6 +54,17 @@ void UDateGroveProbe::Drive(AHorseRunner& Self, float DeltaTime)
     }
     case 1: // Line up 8 m out.
     {
+        // Follow the bridge and trail through the cabins before lining up in the clearing.
+        const FVector At = Self.GetActorLocation();
+        if (GetWorld()->GetMapName() == TEXT("PineTrail") && At.X < Tray.X - 1100)
+        {
+            const float Ahead = float(At.X) + 480.f;
+            const float Lane = Side.Y > 0 ? 85.f : -85.f;
+            Self.AddMovementInput((FVector(Ahead, PineValley::TrailY(Ahead) + Lane, 0) - At).GetSafeNormal2D());
+            if (Waited > 25)
+                Fail(FString::Printf(TEXT("stuck on the trail at %s"), *At.ToString()));
+            return;
+        }
         const FVector Way = (Tray + Side * 800 - Self.GetActorLocation()).GetSafeNormal2D();
         Self.AddMovementInput(Way);
         if (FVector::Dist2D(Self.GetActorLocation(), Tray + Side * 800) < 150)
@@ -61,7 +73,7 @@ void UDateGroveProbe::Drive(AHorseRunner& Self, float DeltaTime)
             Next();
         }
         else if (Waited > 25)
-            Fail(TEXT("never reached the grove"));
+            Fail(FString::Printf(TEXT("never reached the grove from %s"), *At.ToString()));
         break;
     }
     case 2: // Walk up until the dates are in reach, then stand.

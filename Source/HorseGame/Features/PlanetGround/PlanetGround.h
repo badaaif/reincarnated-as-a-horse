@@ -16,11 +16,20 @@
 //           simulation's interpolated cell height (sea level 0). Fine relief is value noise on
 //           the sphere itself, so it is continuous across cube-face edges. Its amplitude rises
 //           with elevation and falls with sediment.
-// Weights   soil from cell soil (0.5–1 maps to 0–1), wetness from mean rain and groundwater,
-//           exclusion 1 below sea level, path 0. Each gets a little fine noise.
+// Weights   soil = cell soil × sediment depth, with depth = sediment / (sediment + 300 m) so the
+//           land cells of a typical world spread over 0.25–0.8. wetness = half mean rain / 0.1
+//           plus half groundwater / 0.4, the 90th percentiles of land cells. exclusion is 1 below
+//           sea level and path 0. Each gets a little fine noise. Height, soil and wetness change
+//           between snapshots as the world erodes and its climate moves.
 // Identity  Placement candidates come from Field.h. Their ids use world cells, which are face
 //           coordinates, so they are tied to the surface. Height and weights may change between
 //           snapshots; x, y and id do not.
+// Arena     toArena() frames a planet field for the Unreal preview: the same heights and weights,
+//           moved to the arena's layout, lowered to sit on the arena floor and faded to it at the
+//           fixture's edge, with the fixture's path and keep-out. Its placement ids use arena
+//           coordinates and a seed salted by the planet patch, so they are stable for one anchor
+//           but not shared between neighbouring anchors. Travel across anchors needs a floating
+//           origin and belongs to streaming (#72) and the rideable region (#27).
 #include "Features/GenerationField/Field.h"
 #include "Features/Planet/World.h"
 
@@ -111,9 +120,12 @@ struct Readout
 class Ground final : public genfield::Ground
 {
 public:
-    Ground(Snapshot snapshot, int face, Scale scale, double baseZ)
+    // hintX and hintY are any world position near where sampling will happen. They only speed up
+    // the search for the containing cell; every answer is the same wherever the search starts.
+    Ground(Snapshot snapshot, int face, Scale scale, double baseZ, double hintX = 0, double hintY = 0)
         : Snap(std::move(snapshot)), Face(face), Size(scale), Base(baseZ), S(cmPerFaceUnit(scale))
     {
+        Hint = Snap.world->grid.nearest(direction(hintX, hintY));
     }
 
     planet::V direction(double x, double y) const { return planet::cube(Face, x / S, y / S); }
@@ -121,35 +133,39 @@ public:
     double height(double x, double y) const override
     {
         const planet::V p = direction(x, y);
-        return Base + field(p, &planet::Cell::h) * 100 * Size.reliefScale + relief(p);
+        const Spot at = locate(p);
+        return Base + read(at, &planet::Cell::h) * 100 * Size.reliefScale + relief(p, at);
     }
 
     void weights(double x, double y, genfield::Sample& out) const override
     {
         const planet::V p = direction(x, y);
+        const Spot at = locate(p);
         const double fine = detail::noise3(Snap.seed, detail::kSoilJitter, p.x * S / 900, p.y * S / 900, p.z * S / 900) - 0.5;
         const double wetFine = detail::noise3(Snap.seed, detail::kWetJitter, p.x * S / 700, p.y * S / 700, p.z * S / 700) - 0.5;
-        out.soil = genfield::detail::clamp01((field(p, &planet::Cell::soil) - 0.5) * 2 + 0.3 * fine);
-        const double rain = field(p, &planet::Cell::meanRain), ground = field(p, &planet::Cell::ground);
-        out.wetness = genfield::detail::clamp01(0.55 * rain / 0.45 + 0.45 * ground + 0.3 * wetFine);
-        out.exclusion = 1 - genfield::detail::smoothstep(-2, 2, field(p, &planet::Cell::h));
+        const double sediment = std::max(0.0, read(at, &planet::Cell::sediment));
+        out.soil = genfield::detail::clamp01(read(at, &planet::Cell::soil) * sediment / (sediment + 300) + 0.3 * fine);
+        const double rain = read(at, &planet::Cell::meanRain), ground = read(at, &planet::Cell::ground);
+        out.wetness = genfield::detail::clamp01(0.5 * rain / 0.1 + 0.5 * ground / 0.4 + 0.3 * wetFine);
+        out.exclusion = 1 - genfield::detail::smoothstep(-2, 2, read(at, &planet::Cell::h));
         out.path = 0;
     }
 
     Readout readout(double x, double y) const
     {
         const planet::V p = direction(x, y);
+        const Spot at = locate(p);
         Readout r;
         r.surface = surfaceOf(p);
-        r.cell = Snap.world->grid.nearest(p);
-        r.elevation = field(p, &planet::Cell::h);
-        r.temperature = field(p, &planet::Cell::temp);
-        r.meanRain = field(p, &planet::Cell::meanRain);
-        r.soil = field(p, &planet::Cell::soil);
-        r.groundwater = field(p, &planet::Cell::ground);
-        r.plants = field(p, &planet::Cell::plants);
-        r.sediment = field(p, &planet::Cell::sediment);
-        r.relief = relief(p);
+        r.cell = at.cell[0];
+        r.elevation = read(at, &planet::Cell::h);
+        r.temperature = read(at, &planet::Cell::temp);
+        r.meanRain = read(at, &planet::Cell::meanRain);
+        r.soil = read(at, &planet::Cell::soil);
+        r.groundwater = read(at, &planet::Cell::ground);
+        r.plants = read(at, &planet::Cell::plants);
+        r.sediment = read(at, &planet::Cell::sediment);
+        r.relief = relief(p, at);
         return r;
     }
 
@@ -157,18 +173,63 @@ public:
     int face() const { return Face; }
 
 private:
-    double field(planet::V p, double planet::Cell::*member) const
+    // The simulation triangle around a direction and its barycentric weights: planet::Grid::field's
+    // search, done once per point so every field read shares it.
+    struct Spot
     {
-        const planet::World& w = *Snap.world;
-        return w.grid.field(p, [&](int i) { return w.cells[size_t(i)].*member; });
+        int cell[3] = {0, 0, 0};
+        double weight[3] = {1, 0, 0};
+    };
+
+    Spot locate(planet::V p) const
+    {
+        const planet::Grid& g = Snap.world->grid;
+        int a = Hint;
+        for (;;) // Greedy walk to the nearest cell, as planet::Grid::nearest does from cell 0.
+        {
+            int best = a;
+            for (int b : g.links[size_t(a)])
+                if (p.dot(g.points[size_t(b)]) > p.dot(g.points[size_t(best)]))
+                    best = b;
+            if (best == a)
+                break;
+            a = best;
+        }
+        Spot at;
+        at.cell[0] = a;
+        const planet::V x = g.points[size_t(a)];
+        const auto& fan = g.links[size_t(a)];
+        for (int b : fan)
+            for (int c : fan)
+            {
+                const auto& lb = g.links[size_t(b)];
+                if (b >= c || std::find(lb.begin(), lb.end(), c) == lb.end())
+                    continue;
+                const planet::V y = g.points[size_t(b)], z = g.points[size_t(c)];
+                const double u = p.dot(y.cross(z)), v = p.dot(z.cross(x)), w = p.dot(x.cross(y)), s = u + v + w;
+                if (std::abs(s) > 1e-14 && u / s >= -1e-10 && v / s >= -1e-10 && w / s >= -1e-10)
+                {
+                    at.cell[1] = b, at.cell[2] = c;
+                    at.weight[0] = u / s, at.weight[1] = v / s, at.weight[2] = w / s;
+                    return at;
+                }
+            }
+        return at;
+    }
+
+    double read(const Spot& at, double planet::Cell::*member) const
+    {
+        const auto& cells = Snap.world->cells;
+        return at.weight[0] * cells[size_t(at.cell[0])].*member + at.weight[1] * cells[size_t(at.cell[1])].*member +
+               at.weight[2] * cells[size_t(at.cell[2])].*member;
     }
 
     // Up to about a metre of broad swells and a few centimetres of facets, rougher on high
     // rock and smoother on deep sediment.
-    double relief(planet::V p) const
+    double relief(planet::V p, const Spot& at) const
     {
-        const double rugged = genfield::detail::clamp01(field(p, &planet::Cell::h) / 2500);
-        const double smooth = genfield::detail::clamp01(field(p, &planet::Cell::sediment) / 60);
+        const double rugged = genfield::detail::clamp01(read(at, &planet::Cell::h) / 2500);
+        const double smooth = genfield::detail::clamp01(read(at, &planet::Cell::sediment) / 60);
         const double amplitude = Size.fineRelief * (40 + 60 * rugged) * (1 - 0.4 * smooth);
         const double a = detail::noise3(Snap.seed, detail::kFineA, p.x * S / 600, p.y * S / 600, p.z * S / 600);
         const double b = detail::noise3(Snap.seed, detail::kFineB, p.x * S / 180, p.y * S / 180, p.z * S / 180);
@@ -180,6 +241,7 @@ private:
     Scale Size;
     double Base;
     double S;
+    int Hint = 0;
 };
 
 struct Placed
@@ -209,10 +271,97 @@ inline Placed place(const Snapshot& snapshot, const Anchor& anchor, const Scale&
     const double last = S - size * std::max(patchesX, patchesY);
     f.layout.originX = std::floor(std::clamp(anchor.u * S, -S, last) / size) * size;
     f.layout.originY = std::floor(std::clamp(anchor.v * S, -S, last) / size) * size;
-    f.ground = std::make_shared<Ground>(snapshot, anchor.face, scale, f.layout.baseZ);
+    f.ground = std::make_shared<Ground>(snapshot, anchor.face, scale, f.layout.baseZ, f.layout.originX, f.layout.originY);
     if (std::string e = genfield::validate(f); !e.empty())
         return out.error = e, out;
+    // Refuse a region that is mostly sea: nothing could stand there. A shore is fine; its wet
+    // part carries exclusion 1, so placement keeps off it.
+    int wet = 0, total = 0;
+    const double w = size * f.layout.patchesX, d = size * f.layout.patchesY;
+    for (double y = 125; y < d; y += 250)
+        for (double x = 125; x < w; x += 250, ++total)
+            wet += genfield::sample(f, f.layout.originX + x, f.layout.originY + y).exclusion > 0.5;
+    if (wet * 2 > total)
+        return out.error = "the region is mostly under the sea (" + std::to_string(wet * 100 / total) + "% of it)", out;
     return out;
+}
+
+// A planet field moved onto an arena layout. See "Arena" at the top.
+class ArenaGround final : public genfield::Ground
+{
+public:
+    ArenaGround(std::shared_ptr<const genfield::Ground> planet, genfield::Layout arena, double dx, double dy, double datum)
+        : Planet(std::move(planet)), L(arena), Dx(dx), Dy(dy), Datum(datum)
+    {
+    }
+
+    double height(double x, double y) const override
+    {
+        const double u = x - L.originX, v = y - L.originY;
+        const double rise = Planet->height(x + Dx, y + Dy) - Datum;
+        return L.baseZ + genfield::detail::inside(L, u, v) * rise * (1 - 0.75 * genfield::detail::pathWeight(L, u, v));
+    }
+
+    void weights(double x, double y, genfield::Sample& out) const override
+    {
+        const double u = x - L.originX, v = y - L.originY;
+        Planet->weights(x + Dx, y + Dy, out);
+        out.path = genfield::detail::pathWeight(L, u, v);
+        out.exclusion = std::max(out.exclusion, genfield::detail::exclusionWeight(L, u, v));
+    }
+
+    const genfield::Ground& planet() const { return *Planet; }
+    // Arena position to planet field position.
+    double planetX(double x) const { return x + Dx; }
+    double planetY(double y) const { return y + Dy; }
+
+private:
+    std::shared_ptr<const genfield::Ground> Planet;
+    genfield::Layout L;
+    double Dx, Dy, Datum;
+};
+
+// The planet field `placed` (from place()) on the arena's layout, with its patch count. The lowest
+// planet height over the fixture sits at the arena's baseZ.
+inline genfield::Field toArena(const genfield::Field& placed, const genfield::Layout& arena = {})
+{
+    if (!placed.ground)
+        return placed;
+    genfield::Field f;
+    f.version = placed.version;
+    f.preset = placed.preset;
+    f.layout = arena;
+    f.layout.patchesX = placed.layout.patchesX, f.layout.patchesY = placed.layout.patchesY;
+    f.layout.cell = placed.layout.cell, f.layout.patchSize = placed.layout.patchSize;
+    const double dx = placed.layout.originX - f.layout.originX, dy = placed.layout.originY - f.layout.originY;
+    const auto px = static_cast<int64_t>(std::floor(placed.layout.originX / placed.layout.patchSize));
+    const auto py = static_cast<int64_t>(std::floor(placed.layout.originY / placed.layout.patchSize));
+    const int face = placed.ground ? static_cast<const Ground&>(*placed.ground).face() : 0;
+    f.seed = uint32_t(genfield::mix(genfield::mix(placed.seed ^ genfield::mix(uint64_t(face) + 1)) ^ genfield::mix(uint64_t(px)) ^
+                                    (genfield::mix(uint64_t(py)) << 1)));
+    double datum = 1e300;
+    const double w = f.layout.patchSize * f.layout.patchesX, d = f.layout.patchSize * f.layout.patchesY;
+    for (double y = 0; y <= d; y += f.layout.cell)
+        for (double x = 0; x <= w; x += f.layout.cell)
+            datum = std::min(datum, placed.ground->height(placed.layout.originX + x, placed.layout.originY + y));
+    f.ground = std::make_shared<ArenaGround>(placed.ground, f.layout, dx, dy, datum);
+    return f;
+}
+
+// A fingerprint of the simulated world, so peers can confirm they hold the same snapshot.
+inline uint64_t digest(const Snapshot& s)
+{
+    uint64_t h = genfield::mix(uint64_t(s.seed) ^ (uint64_t(s.version) << 32) ^ genfield::mix(uint64_t(s.step)));
+    if (!s.world)
+        return h;
+    for (const planet::Cell& c : s.world->cells)
+        for (double v : {c.h, c.soil, c.sediment, c.meanRain, c.ground, c.temp})
+        {
+            uint64_t bits;
+            std::memcpy(&bits, &v, sizeof bits);
+            h = genfield::mix(h ^ bits);
+        }
+    return h;
 }
 
 // A temperate, moist, low-lying land cell near a face centre, where the cube mapping stretches

@@ -4,16 +4,12 @@ Use this guide when adding a playable action, world object, biome or game mechan
 
 ## Start
 
-1. Choose a unique branch and checkout for the slice. Check that the baseline builds and both clients pass. For example, to start rail placement, run the following from the project root.
+1. Reuse the persistent warm verify worktree (`../horse-verify`) or branch from latest `origin/main`, then check the baseline in one command:
 
    ```sh
    git fetch origin main
-   git worktree add --no-track -b slice/place-a-rail ../horse-place-a-rail origin/main
-   cd ../horse-place-a-rail
-   ./Tools/server.sh build-cold
-   ./Tools/test-unit.sh
-   ./Tools/test-server.sh
-   ./Tools/test-server.sh RailFixture RailJumpProbe
+   cd ../horse-verify && git switch -C slice/place-a-rail origin/main
+   ./Tools/verify.sh --no-perf
    ```
 
 2. Identify the owned folders, one successful action and one rejection. Use the [handoff example](module-map.md#handoff-example) when another agent takes over.
