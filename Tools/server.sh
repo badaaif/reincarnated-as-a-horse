@@ -10,7 +10,14 @@ case "${1:-run}" in
       reload) flags=(-ForceHotReload) ;;
       build-cold) flags=(-NoHotReload) ;;
     esac
-    exec "$engine/Build/BatchFiles/Linux/Build.sh" ReincarnatedAsAHorseEditor Linux Development -Project="$project" -MaxParallelActions=3 "${flags[@]}" ;;
+    default_jobs=$(nproc 2>/dev/null || echo 4)
+    if [ "$default_jobs" -gt 2 ]; then default_jobs=$((default_jobs - 2)); fi
+    jobs="${BUILD_JOBS:-$default_jobs}"
+    if [ -z "${LINUX_MULTIARCH_ROOT:-}" ] && [ -x "$HOME/.local/share/ue59-ccache-sdk/x86_64-unknown-linux-gnu/bin/clang++" ]; then
+      export LINUX_MULTIARCH_ROOT="$HOME/.local/share/ue59-ccache-sdk"
+      flags+=(-NoUBA)
+    fi
+    exec "$engine/Build/BatchFiles/Linux/Build.sh" ReincarnatedAsAHorseEditor Linux Development -Project="$project" -MaxParallelActions="$jobs" "${flags[@]}" ;;
   run) exec "$engine/Binaries/Linux/UnrealEditor" "$project" "${MAP:-/Engine/Maps/Entry}" -server -FullStdOutLogOutput -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -nullrhi -nosound -unattended -stdout -NoSteam -port="${PORT:-7777}" -multihome="${BIND:-127.0.0.1}" "${@:2}" ;;
   join) exec "$engine/Binaries/Linux/UnrealEditor" "$project" "${2:-127.0.0.1:${PORT:-7777}}" -game -ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False -NoSteam "${@:3}" ;;
   *) echo "Usage: $0 build | reload | build-cold | run [flags] | join [host:port] [flags]" >&2; exit 2 ;;
