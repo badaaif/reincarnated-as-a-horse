@@ -81,7 +81,7 @@ Four date palms stand at the far end of the Pine Valley trail, and to the riders
 
 A tourist with a phone strolls beside the Pine Valley trail and ignores horses. Ride past one and your horse kicks. They sail over your head, land upside down in the ground ahead, get up and apologise. Wait for them and you get a pat. Good manners last for two encounters, then the phone comes out again.
 
-![A horse kicks a tourist who ignored it, then gets a pat](Tools/Passerby/passerby.gif)
+![A horse kicks a tourist who ignored it, then gets a pat](ValidationCaptures/Passerby/passerby.gif)
 
 The feature is opt-in. Pass `-PastureFeatures=Passerby` to the server and every client, or `-PastureFeatures=DateGrove,Passerby` for both. See [Passerby](Tools/Passerby/README.md) for the rules, code and tests.
 

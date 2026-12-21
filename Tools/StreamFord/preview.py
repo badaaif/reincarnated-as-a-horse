@@ -1,7 +1,7 @@
 # Renders build/stream-ford obj output: the Hill test field with the authored stream, its ford,
 # trails and pine-forest solids as stand-in columns. A Blender sketch, not an engine screenshot.
 #   build/stream-ford 73 3x2 obj build/stream-ford.obj
-#   blender -b --python Tools/StreamFord/preview.py -- build/stream-ford.obj Tools/StreamFord/stream-ford.jpg
+#   blender -b --python Tools/StreamFord/preview.py -- build/stream-ford.obj ValidationCaptures/Local/stream-ford.jpg
 import bpy, sys, math
 obj_path, out = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)

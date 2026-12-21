@@ -2,7 +2,7 @@
 
 A tourist in socks and sandals strolls beside the Pine Valley trail, texting. A horse that passes without getting a pat teaches some respect.
 
-![A horse kicks a tourist who ignored it, then gets a pat](passerby.gif)
+![A horse kicks a tourist who ignored it, then gets a pat](../../ValidationCaptures/Passerby/passerby.gif)
 
 *Blender preview of the shipped triangles, poses and rules. It is not a game capture.*
 

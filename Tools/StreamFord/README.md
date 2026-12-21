@@ -2,7 +2,7 @@
 
 A stream with a wadeable ford and a pale trail network, carved into the generation field's ground. It works on the test field and on planet ground. This is the reusable part of #28. Taking riders from the globe onto a regional route belongs to #27.
 
-![The Hill test field with the authored stream, ford, trails and pine-forest solids](stream-ford.jpg)
+![The Hill test field with the authored stream, ford, trails and pine-forest solids](../../ValidationCaptures/StreamFord/stream-ford.jpg)
 
 The image is a Blender sketch from `preview.py`, not an engine capture. The columns stand in for trees and rocks.
 
@@ -102,7 +102,7 @@ EXTRA_ARGS="-FieldPatches=3x2 -StreamClosed -StreamFlood=35" ./Tools/test-server
 ```bash
 Tools/StreamFord/build.sh
 build/stream-ford 73 3x2 obj build/stream-ford.obj
-blender -b --python Tools/StreamFord/preview.py -- build/stream-ford.obj Tools/StreamFord/stream-ford.jpg
+blender -b --python Tools/StreamFord/preview.py -- build/stream-ford.obj ValidationCaptures/Local/stream-ford.jpg
 ```
 
 The tests check the following:
