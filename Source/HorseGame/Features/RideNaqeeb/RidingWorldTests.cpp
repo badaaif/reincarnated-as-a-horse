@@ -461,3 +461,23 @@ bool FRideLaunchHitch::RunTest(const FString&)
     return true;
 }
 #endif
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMouseRiding, "HorseGame.RideNaqeeb.Mouse", RidingFlags)
+bool FMouseRiding::RunTest(const FString&)
+{
+    FRidingInput Input;
+    float Yaw = 0;
+    Input.Look(Yaw, 90, 200, 100, false, .016f);
+    TestTrue(TEXT("W follows mouse"), FRidingInput::Direction(Yaw, 1, 0).Equals(FVector::RightVector));
+    TestTrue(TEXT("D follows local right"), FRidingInput::Direction(Yaw, 0, 1).Equals(-FVector::ForwardVector));
+    TestTrue(TEXT("Diagonal has no speed bonus"), FMath::IsNearlyEqual(FRidingInput::Direction(Yaw, -1, 1).Size(), 1.));
+    TestTrue(TEXT("Zoom and pitch stay bounded"), Input.Pitch == 55 && Input.Zoom == 260);
+    Input.Look(Yaw, -45, -200, -100, true, .016f);
+    TestTrue(TEXT("Free look leaves heading alone"), Yaw == 90 && Input.Orbit == -45);
+    TestTrue(TEXT("Far and low clamps"), Input.Pitch == -75 && Input.Zoom == 1000);
+    Input.Look(Yaw, 0, 0, 0, false, .6f);
+    TestTrue(TEXT("Release recenters"), Input.Orbit == 0 && Yaw == 90);
+    return true;
+}
+#endif

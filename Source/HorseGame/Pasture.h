@@ -4,6 +4,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
+#include "Foundation/RidingInput.h"
 #include "Pasture.generated.h"
 
 class USpringArmComponent;
@@ -77,6 +78,8 @@ public:
     // Input edges are local. Movement replay and replication update state only.
     DECLARE_MULTICAST_DELEGATE_OneParam(FGaitSelected, EHorseGait);
     FGaitSelected GaitSelected;
+
+    FRidingInput RidingInput;
 
     // Visual integration points for Ride Naqeeb. Gameplay never reads these.
     USpringArmComponent* GetBoom() const { return Boom; }
