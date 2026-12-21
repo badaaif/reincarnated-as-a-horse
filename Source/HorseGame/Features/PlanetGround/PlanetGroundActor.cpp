@@ -229,7 +229,10 @@ bool UPlanetGroundFeature::Fill(genfield::Field& Next)
 bool UPlanetGroundFeature::ReadoutAt(const FVector& World, planetground::Readout& Out, genfield::Sample& Sample) const
 {
     const AGenerationField* Field = AGenerationField::Find(GetWorld());
-    if (!Field || !Field->IsBuilt() || !Arena.ground || Field->Definition().ground != Arena.ground)
+    // Another slice (StreamFord) may wrap this ground, so the field's ground need not be ours; the
+    // planet readout still applies wherever the field covers the same patches.
+    if (!Field || !Field->IsBuilt() || !Arena.ground || Field->Definition().layout.patchesX != Arena.layout.patchesX ||
+        Field->Definition().layout.patchesY != Arena.layout.patchesY)
         return false;
     const auto& Framed = static_cast<const planetground::ArenaGround&>(*Arena.ground);
     const auto& Planet = static_cast<const planetground::Ground&>(Framed.planet());
