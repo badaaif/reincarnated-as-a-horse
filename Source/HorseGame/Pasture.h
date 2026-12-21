@@ -33,12 +33,28 @@ public:
 UENUM(BlueprintType)
 enum class EHorseGait : uint8 { Walk, Trot, Canter, Gallop };
 
+struct FRidingJumpBuffer
+{
+    float Remaining = 0;
+    bool Consume(bool Pressed, bool Grounded, float Dt)
+    {
+        if (Pressed)
+            Remaining = .15f;
+        else if (!Grounded)
+            Remaining = FMath::Max(0.f, Remaining - Dt);
+        if (!Grounded || Remaining <= 0)
+            return false;
+        Remaining = 0;
+        return true;
+    }
+};
+
 UCLASS()
 class HORSEGAME_API AHorseRunner : public ACharacter
 {
     GENERATED_BODY()
 public:
-    AHorseRunner();
+    AHorseRunner(const FObjectInitializer& Initializer);
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -47,7 +63,7 @@ public:
     EHorseGait Gait = EHorseGait::Walk;
 
     // Asks the server for a gait, as the 1-4 keys do. Call on the owning client.
-    void RequestGait(EHorseGait Requested) { ServerSetGait(Requested); }
+    void RequestGait(EHorseGait Requested);
 
     // Maximum ground speed of a gait in Unreal units per second.
     static float GaitSpeed(EHorseGait Gait);
@@ -57,8 +73,8 @@ public:
     UStaticMeshComponent* GetPlaceholder() const { return Placeholder; }
 
 private:
-    UFUNCTION(Server, Reliable)
-    void ServerSetGait(EHorseGait Requested);
+    FRidingJumpBuffer JumpBuffer;
+    bool bReleaseBufferedJump = false;
 
     UFUNCTION()
     void ApplyGait();

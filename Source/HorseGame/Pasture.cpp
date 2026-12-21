@@ -1,4 +1,5 @@
 #include "Pasture.h"
+#include "Foundation/RidingMovement.h"
 #include "Foundation/PastureFeature.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -84,7 +85,8 @@ void APastureMode::InitGame(const FString& MapName, const FString& Options, FStr
     }
 }
 
-AHorseRunner::AHorseRunner()
+AHorseRunner::AHorseRunner(const FObjectInitializer& Initializer)
+    : Super(Initializer.SetDefaultSubobjectClass<URidingMovement>(ACharacter::CharacterMovementComponentName))
 {
     PrimaryActorTick.bCanEverTick = true;
     bUseControllerRotationYaw = false;
@@ -116,18 +118,19 @@ float AHorseRunner::GaitSpeed(EHorseGait Gait)
 void AHorseRunner::BeginPlay()
 {
     Super::BeginPlay();
+    GetCharacterMovement()->AddTickPrerequisiteActor(this);
     GetWorld()->ForEachSubsystem<UPastureFeature>([this](UPastureFeature* Feature) { Feature->HorseReady(*this); });
 }
 
 void AHorseRunner::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-    DOREPLIFETIME(AHorseRunner, Gait);
+    DOREPLIFETIME_CONDITION(AHorseRunner, Gait, COND_SkipOwner);
 }
 
-void AHorseRunner::ServerSetGait_Implementation(EHorseGait Requested)
+void AHorseRunner::RequestGait(EHorseGait Requested)
 {
-    if (static_cast<uint8>(Requested) < UE_ARRAY_COUNT(Speeds))
+    if (Gait != Requested && static_cast<uint8>(Requested) < UE_ARRAY_COUNT(Speeds))
     {
         Gait = Requested;
         ApplyGait();
@@ -148,12 +151,20 @@ void AHorseRunner::Tick(float DeltaSeconds)
     const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
     for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); ++I)
         if (PC->WasInputKeyJustPressed(Keys[I]))
-            ServerSetGait(static_cast<EHorseGait>(I));
+            RequestGait(static_cast<EHorseGait>(I));
     const float Forward = PC->IsInputKeyDown(EKeys::W) && !PC->IsInputKeyDown(EKeys::S);
     const float Turn = PC->IsInputKeyDown(EKeys::D) - PC->IsInputKeyDown(EKeys::A);
+    auto* Movement = CastChecked<URidingMovement>(GetCharacterMovement());
+    Movement->Steering = Forward ? int8(Turn) : 0;
     AddMovementInput(GetActorForwardVector().RotateAngleAxis(Turn * 45.f, FVector::UpVector), Forward);
-    if (PC->WasInputKeyJustPressed(EKeys::SpaceBar))
-        Jump();
-    if (PC->WasInputKeyJustReleased(EKeys::SpaceBar))
+    if (bReleaseBufferedJump)
+    {
         StopJumping();
+        bReleaseBufferedJump = false;
+    }
+    if (JumpBuffer.Consume(PC->WasInputKeyJustPressed(EKeys::SpaceBar), Movement->IsMovingOnGround(), DeltaSeconds))
+    {
+        Jump();
+        bReleaseBufferedJump = true;
+    }
 }
