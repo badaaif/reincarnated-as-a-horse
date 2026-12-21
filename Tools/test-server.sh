@@ -27,18 +27,33 @@ for client in one two; do
     Tools/server.sh join "127.0.0.1:$PORT" -PastureFeatures="$features" -nullrhi -nosound -unattended -stdout -FullStdOutLogOutput -ExecCmds="t.MaxFPS 60" >"$logs/$client" 2>&1 &
     pids+=("$!")
 done
+# These probes report independent outcomes on the driven and observed horses.
+# A peer can pass before the local server-refusal check even starts.
+passed() {
+    local log=$1 feature required
+    shift
+    for feature in "$@"; do
+        case "$feature" in
+            SpinJumpProbe|HorseLookRefusalProbe) required=2 ;;
+            *Probe) required=1 ;;
+            *) continue ;;
+        esac
+        [[ $(grep -aFc "PastureProbe PASS $feature:" "$log") -ge $required ]] || return 1
+    done
+    grep -aq 'PastureProbe PASS' "$log"
+}
 for attempt in {1..90}; do
     for pid in "${pids[@]}"; do kill -0 "$pid"; done
-    if grep -h 'PastureProbe FAIL' "$logs/one" "$logs/two"; then exit 1; fi
-    if grep -q 'PastureProbe PASS' "$logs/one" && grep -q 'PastureProbe PASS' "$logs/two"; then
-        grep -h 'PastureProbe PASS' "$logs/one" "$logs/two"
+    if grep -ah 'PastureProbe FAIL' "$logs/one" "$logs/two"; then exit 1; fi
+    if passed "$logs/one" "$@" && passed "$logs/two" "$@"; then
+        grep -ah 'PastureProbe PASS' "$logs/one" "$logs/two"
         echo "Both clients passed $features."
         exit 0
     fi
     sleep 1
 done
 for client in one two; do
-    grep -q 'PastureProbe PASS' "$logs/$client" && continue
+    passed "$logs/$client" "$@" && continue
     if grep -q 'Welcomed by server' "$logs/$client"; then
         echo "Client $client joined but never passed $features." >&2
     else
