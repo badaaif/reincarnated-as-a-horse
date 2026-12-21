@@ -20,6 +20,9 @@
 #include <array>
 #include <cstdio>
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace review
 {
 
@@ -241,12 +244,12 @@ inline View chaseView(const Camera& c, double x, double y, double groundZ, doubl
 {
     View v;
     const double p = radians(c.pitch), w = radians(yaw + c.yaw);
-    v.fx = std::cos(p) * std::cos(w), v.fy = std::cos(p) * std::sin(w), v.fz = std::sin(p);
-    v.rx = -std::sin(w), v.ry = std::cos(w), v.rz = 0;
-    v.ux = -std::sin(p) * std::cos(w), v.uy = -std::sin(p) * std::sin(w), v.uz = std::cos(p);
+    v.fx = genfield::dm::cos(p) * genfield::dm::cos(w), v.fy = genfield::dm::cos(p) * genfield::dm::sin(w), v.fz = genfield::dm::sin(p);
+    v.rx = -genfield::dm::sin(w), v.ry = genfield::dm::cos(w), v.rz = 0;
+    v.ux = -genfield::dm::sin(p) * genfield::dm::cos(w), v.uy = -genfield::dm::sin(p) * genfield::dm::sin(w), v.uz = genfield::dm::cos(p);
     const double ox = x, oy = y, oz = groundZ + kCapsuleHalfHeight + c.offsetZ;
     v.x = ox - v.fx * c.arm, v.y = oy - v.fy * c.arm, v.z = oz - v.fz * c.arm;
-    v.tanHalf = std::tan(radians(c.fov / 2));
+    v.tanHalf = genfield::dm::tan(radians(c.fov / 2));
     v.aspect = c.aspect;
     return v;
 }
@@ -389,9 +392,9 @@ inline constexpr double kWalkableNz = 0.766;    // About 40 degrees; CharacterMo
 // Distance from a point to a farm footprint's edge; 0 inside.
 inline double farmDistance(const vista::Footprint& fp, double x, double y)
 {
-    const double a = radians(fp.yaw), c = std::cos(a), s = std::sin(a);
+    const double a = radians(fp.yaw), c = genfield::dm::cos(a), s = genfield::dm::sin(a);
     const double u = (x - fp.x) * c + (y - fp.y) * s, v = -(x - fp.x) * s + (y - fp.y) * c;
-    return std::hypot(std::max(0.0, std::abs(u) - fp.hx), std::max(0.0, std::abs(v) - fp.hy));
+    return genfield::dm::hypot(std::max(0.0, std::abs(u) - fp.hx), std::max(0.0, std::abs(v) - fp.hy));
 }
 
 // Nearest solid obstacle edge to a point: biome solids, farm footprints (solid or not) and walls.
@@ -433,7 +436,7 @@ inline std::vector<std::string> checkStarts(const Scene& s)
         if (const Nearest n = nearestSolid(s, p.x, p.y); n.distance < kHorseReach + 60)
             std::snprintf(line, sizeof line, "%s: %.0f cm from %s", p.role, n.distance, n.what.c_str()), out.push_back(line);
         for (size_t j = 0; j < i; ++j)
-            if (std::hypot(p.x - all[j].x, p.y - all[j].y) < 3 * kHorseRadius + 200)
+            if (genfield::dm::hypot(p.x - all[j].x, p.y - all[j].y) < 3 * kHorseRadius + 200)
                 std::snprintf(line, sizeof line, "%s: too close to %s", p.role, all[j].role), out.push_back(line);
     }
     return out;
@@ -469,7 +472,7 @@ inline void checkWaypoints(const Scene& s, const std::vector<Waypoint>& w, Route
 {
     for (size_t i = 0; i + 1 < w.size(); ++i)
     {
-        const double len = std::hypot(w[i + 1].x - w[i].x, w[i + 1].y - w[i].y);
+        const double len = genfield::dm::hypot(w[i + 1].x - w[i].x, w[i + 1].y - w[i].y);
         const int steps = std::max(1, int(len / 25));
         for (int k = 0; k <= steps; ++k)
         {
@@ -501,7 +504,7 @@ inline RouteReport checkRoute(const Scene& s)
     RouteReport r;
     const std::vector<Waypoint> w = route();
     for (size_t i = 0; i + 1 < w.size(); ++i)
-        r.length += std::hypot(w[i + 1].x - w[i].x, w[i + 1].y - w[i].y);
+        r.length += genfield::dm::hypot(w[i + 1].x - w[i].x, w[i + 1].y - w[i].y);
     checkWaypoints(s, w, r);
     for (size_t rider = 0; rider < kReviewStarts; ++rider)
         checkWaypoints(s, leg(rider), r);
@@ -526,7 +529,7 @@ inline ViewCounts countInView(const Scene& s, const View& v)
             for (const biome::Placed& i : b.items)
             {
                 const Screen at = project(v, i.x, i.y, i.z + 30);
-                if (at.inFrame(0.05) && std::hypot(i.x - v.x, i.y - v.y) < kCull[b.layer])
+                if (at.inFrame(0.05) && genfield::dm::hypot(i.x - v.x, i.y - v.y) < kCull[b.layer])
                     ++c.layers[b.layer], ++c.total;
             }
     for (const biome::Solid& solid : s.solids)
@@ -571,7 +574,7 @@ inline Composition composition(const Scene& s, const View& v)
         for (const biome::Batch& b : p.batches)
             if (b.layer == biome::Flowers)
                 for (const biome::Placed& i : b.items)
-                    if (const Screen at = project(v, i.x, i.y, i.z); at.inFrame() && at.down > 0.6 && std::hypot(i.x - v.x, i.y - v.y) < kCull[biome::Flowers])
+                    if (const Screen at = project(v, i.x, i.y, i.z); at.inFrame() && at.down > 0.6 && genfield::dm::hypot(i.x - v.x, i.y - v.y) < kCull[biome::Flowers])
                         c.cornerFlowers[0] += at.across < 0.25, c.cornerFlowers[1] += at.across > 0.75;
     return c;
 }
@@ -624,3 +627,5 @@ inline std::string record(const Scene& s)
 }
 
 } // namespace review
+
+GENFIELD_EXACT_END
