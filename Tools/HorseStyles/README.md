@@ -66,7 +66,7 @@ The checked-in meshes follow the existing animated Naqeeb mesh. To regenerate af
 ```sh
 "${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine/Binaries/Linux/UnrealEditor-Cmd" \
   "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/HorseStyles/import_styles.py" \
-  -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
+  -AllowCommandletRendering -RenderOffscreen -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
 ```
 
 The same script creates `Coat`, a lit material with a `Color` parameter, roughness 0.85 and specular 0.5. Until it exists, the office still tries to tint dynamic instances of Naqeeb's imported materials, which may ignore the colour.
