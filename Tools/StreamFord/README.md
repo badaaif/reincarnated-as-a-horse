@@ -124,4 +124,3 @@ The tests check the following:
 - **Hoof spray.** Pine Valley's `HoofSpray` is hard-wired to Pine Valley's own stream, so this slice draws its own ripple rings.
 - **Small field.** On a field this small the channel is all ramps: spring head, ford taper and pond, with no plain run between them.
 - **Shared change.** `UGenerationFieldFeature::GetSource()` lets StreamFord wrap PlanetGround's source. It lands as a separate shared commit on this branch, `551886e`, and belongs with #84.
-- **Not verified.** Nothing has run in Unreal: no cold build, no automation tests (`HorseGame.StreamFord.*`), no probe and no rendered 80 FPS check.

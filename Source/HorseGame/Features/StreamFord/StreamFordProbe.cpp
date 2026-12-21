@@ -20,13 +20,17 @@ AHorseRunner* StreamFordProbePeer(UWorld* World, const AHorseRunner& Self)
 }
 
 constexpr double StreamProbeApproach = 700; // From the ford along the main trail, each side.
-constexpr double StreamProbeReach = 150;    // A waypoint counts as reached within this distance.
+constexpr double StreamProbeReach = 55;    // A waypoint counts as reached within this distance.
 } // namespace
 
 void UStreamFordProbe::Plan(const UStreamFordFeature& Stream, bool bFirst, bool bClosed)
 {
     const stream::Ground& G = *Stream.GetStream();
-    const FVector2D Ford(G.fordX(), G.fordY()), Across(G.acrossX(), G.acrossY());
+    // Keep separate lanes for the riders, including where the first rider
+    // stops at the end of the return trip and the other comes round the spring.
+    const double Lane = bFirst ? 70 : -70;
+    const FVector2D Across(G.acrossX(), G.acrossY());
+    const FVector2D Ford = FVector2D(G.fordX(), G.fordY()) + FVector2D(G.downX(), G.downY()) * Lane;
     const double R = G.design().routeOffset();
     auto Add = [&](const FVector2D& P, bool bRaised) {
         Route.Add(P);
@@ -35,10 +39,14 @@ void UStreamFordProbe::Plan(const UStreamFordFeature& Stream, bool bFirst, bool 
     auto Raised = [&](bool bForward) {
         const auto& Line = G.raisedRoute(); // From the +side fork round the spring to the -side fork.
         const int32 N = int32(Line.size());
-        for (int32 K = 4; K < N; K += 4)
+        for (int32 K = 4; K < N - 1; K += 4)
         {
-            const auto& P = Line[size_t(bForward ? K : N - 1 - K)];
-            Add(FVector2D(P.x, P.y), true);
+            const int32 I = bForward ? K : N - 1 - K;
+            const auto& P = Line[I];
+            const auto& A = Line[I - 1];
+            const auto& B = Line[I + 1];
+            const FVector2D Normal = FVector2D(B.y - A.y, A.x - B.x).GetSafeNormal();
+            Add(FVector2D(P.x, P.y) + Normal * Lane, true);
         }
     };
     const FVector2D Near = Ford - Across * StreamProbeApproach, Far = Ford + Across * StreamProbeApproach;
@@ -158,8 +166,8 @@ void UStreamFordProbe::Drive(AHorseRunner& Self, float DeltaTime)
                                     bClosed ? TEXT("raised route both ways, ford closed") : bFirst ? TEXT("ford out and back") : TEXT("ford out, raised route home"),
                                     Wades, DeepestWade, G.design().wadeLimit, LowestGap, HighestGap));
     }
-    if (Elapsed > 120)
-        Fail(FString::Printf(TEXT("waypoint %d of %d after %.0f s"), Next, Route.Num(), Elapsed));
+    if (Elapsed > 60)
+        Fail(FString::Printf(TEXT("waypoint %d of %d at %s after %.0f s"), Next, Route.Num(), *At.ToCompactString(), Elapsed));
 }
 
 void UStreamFordProbe::Watch(AHorseRunner& Peer, float DeltaTime)

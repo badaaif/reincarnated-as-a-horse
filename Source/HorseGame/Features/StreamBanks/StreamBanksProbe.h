@@ -6,7 +6,7 @@
 
 // Each client first checks that its bank solids match the server's digest. The first rider by
 // player id then trots to the far-bank landmark and must be stopped by it: still against the
-// boulder for a second, and its own capsule swept toward the boulder hits the bank's collision. The
+// boulder for a second, and its own chest sweep hits the landmark's collision. The
 // watching copy only checks this client's digest and never passes on its own.
 //
 //   EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord StreamBanks StreamBanksProbe
@@ -25,6 +25,7 @@ private:
     bool CheckDigest();
 
     bool bDigestMatched = false;
+    int32 Approach = 0;
     float StillSeconds = 0;
 };
 

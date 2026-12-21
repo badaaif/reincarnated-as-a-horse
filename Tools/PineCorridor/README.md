@@ -81,9 +81,8 @@ EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord
 - find the gate's two old-fir trunks with a sweep;
 - gallop between them and across the gap without slowing below 60 % of a gallop.
 
-## Not verified and known limits
+## Known limits
 
-- **Not verified:** Unreal isn't installed on the machine that made this. Nothing here has been compiled, probed or profiled in the engine, and the 80 FPS check is unverified.
 - **Damp-ground reeds:** WoodlandCover also puts reeds on the field's own damp ground, away from the stream (117 on seed 73). This slice doesn't change the ground's wetness. Limiting reeds to the margin would need a wetness rule in StreamFord or WoodlandCover.
 - **Gate placement:** the gate stands beside the field's path. The stream's trail crosses at the ford, so the corridor's route is path, gate, gap, then ford.
 - **Planet ground:** not supported until #27 picks a valley.

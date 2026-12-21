@@ -1,9 +1,10 @@
 #include "Features/StreamBanks/StreamBanksProbe.h"
 
-#include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Features/StreamBanks/StreamBanksActor.h"
+#include "Features/StreamFord/StreamFordActor.h"
 #include "GameFramework/PlayerState.h"
 #include "Pasture.h"
 
@@ -69,30 +70,44 @@ void UStreamBanksProbe::Drive(AHorseRunner& Self, float DeltaTime)
     }
     const FVector Target = Banks->LandmarkLocation();
     const FVector At = Self.GetActorLocation();
-    const double Radius = Self.GetCapsuleComponent()->GetScaledCapsuleRadius();
     const double Distance = FVector::Dist2D(At, Target);
     if (Distance < Banks->LandmarkRadius() * 0.5)
         return Fail(FString::Printf(TEXT("the horse reached %.0f cm from the landmark's centre: the boulder did not block"), Distance));
     Self.RequestGait(EHorseGait::Trot);
-    Self.AddMovementInput((Target - At).GetSafeNormal2D());
-    const bool bAgainst = Distance < Banks->LandmarkRadius() + Radius + 40;
+    // Enter along the cleared trail. A straight line from a random start can hit
+    // a trunk or slab before the sweep ever reaches the landmark.
+    const auto* Stream = GetWorld()->GetSubsystem<UStreamFordFeature>();
+    if (!Stream || !Stream->IsReady())
+        return Fail(TEXT("the stream disappeared on approach to the boulder"));
+    const stream::Ground& G = *Stream->GetStream();
+    const FVector Ford(G.fordX(), G.fordY(), 0), Across(G.acrossX(), G.acrossY(), 0);
+    const FVector Near = Ford - Across * G.design().routeOffset();
+    const FVector Route[] = {Near - FVector(G.downX(), G.downY(), 0) * 1800, Near, Ford + Across * 270};
+    if (Approach < int32(UE_ARRAY_COUNT(Route)) && FVector::Dist2D(At, Route[Approach]) < 65)
+        ++Approach;
+    const FVector Goal = Approach < int32(UE_ARRAY_COUNT(Route)) ? Route[Approach] : Target;
+    Self.AddMovementInput((Goal - At).GetSafeNormal2D());
+    // RidingMovement sweeps the chest ahead of the upright capsule. Check
+    // that same box at contact, then require the actual landmark sphere.
+    const FVector ChestExtent(156, 42, 66);
+    const bool bAgainst = Distance < Banks->LandmarkRadius() + ChestExtent.Size2D() + 5;
     StillSeconds = bAgainst && Self.GetVelocity().Size2D() < 60 ? StillSeconds + DeltaTime : 0;
     if (StillSeconds >= 1)
     {
         // Corrections could hold a client that lacks the boulder, so this client must find it too.
-        const UCapsuleComponent* Capsule = Self.GetCapsuleComponent();
-        FCollisionQueryParams Query(TEXT("StreamBanksProbe"), false, &Self);
+        FCollisionQueryParams Query(TEXT("StreamBanksProbe"), true, &Self);
         FHitResult Hit;
-        const FVector To = At + (FVector(Target.X, Target.Y, At.Z) - At).GetSafeNormal2D() * 150;
-        const bool bHit = GetWorld()->SweepSingleByChannel(Hit, At, To, FQuat::Identity, Capsule->GetCollisionObjectType(),
-                                                          FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight()),
-                                                          Query);
-        if (!bHit || Hit.GetActor() != Banks)
+        const FVector Chest = At + FVector(0, 0, 46);
+        const FVector To = Chest + (Target - At).GetSafeNormal2D() * 15;
+        const bool bHit = GetWorld()->SweepSingleByChannel(Hit, Chest, To, Self.GetActorQuat(), ECC_Pawn,
+                                                          FCollisionShape::MakeBox(ChestExtent), Query);
+        if (!bHit || Hit.GetActor() != Banks || !Hit.GetComponent() ||
+            FVector::Dist2D(Hit.GetComponent()->GetComponentLocation(), Target) > 1)
             return Fail(FString::Printf(TEXT("stopped by the landmark, but this client's sweep toward it hit %s"),
                                         bHit && Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("nothing")));
         if (bPeerMatched)
             return Pass(FString::Printf(TEXT("bank solids match the server's; the landmark boulder stopped the horse %.0f cm from its centre"), Distance));
     }
     if (Elapsed > StreamBanksProbeTimeout)
-        Fail(FString::Printf(TEXT("%.0f cm from the landmark after %.0f s, %s"), Distance, Elapsed, bPeerMatched ? TEXT("not stopped") : TEXT("peer digest unmatched")));
+        Fail(FString::Printf(TEXT("%.0f cm from the landmark at %s on leg %d after %.0f s, %s"), Distance, *At.ToCompactString(), Approach, Elapsed, bPeerMatched ? TEXT("not stopped") : TEXT("peer digest unmatched")));
 }

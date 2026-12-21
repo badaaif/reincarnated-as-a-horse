@@ -63,7 +63,7 @@ EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord
   - Once the field and stream are built, every peer, the dedicated server included, plans the same stones. It builds the solid ones as named, net-addressable static shapes (`Bank_<id>`).
   - Rendering peers draw them with RockCover's meshes, or engine shapes until those are imported.
 - **Digest.** The server replicates a digest of the bank solids, and each client compares its own against it.
-- **Probe.** Both clients check the digest. The first rider then trots into the landmark boulder: it must be held there for a second, and its own capsule sweep must hit the bank's collision. Its path may cross the water and the trees, so the route may need tuning once it runs.
+- **Probe.** Both clients check the digest. The first rider follows the cleared trail through the ford and trots into the landmark boulder. The boulder must stop the horse for one second and the client’s chest sweep must hit that same boulder.
 - **Engine tests.** `HorseGame.StreamBanks.*` includes a check that the overrides packed for BiomeRecipes' actor plan exactly the same cover as `banks::coverRecipe`.
 
 ## Offline tests
@@ -80,7 +80,3 @@ EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord
 - bad presets are refused.
 
 Seed 73, 3 × 2 field: 54 pebbles, 18 cobbles, 8 slabs, 1 landmark boulder and 3 ledges; the cover adds 18 trees, 3 deadwood and about 2,270 grass; 27 solids in all.
-
-## Not verified
-
-Unreal isn't installed on the machine that wrote this. The adapter, probe and engine tests have not been compiled or run, and neither has the rendered 80 FPS check.
