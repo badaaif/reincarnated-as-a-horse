@@ -2,10 +2,13 @@
 # Usage: Tools/test-server.sh [Feature...]
 # Starts a loopback dedicated server and two headless clients with -PastureFeatures set to the
 # given features (default: GallopProbe). Passes when each client logs "PastureProbe PASS".
+# EXTRA_ARGS adds the same options to the server and both clients, for example
+# EXTRA_ARGS="-FieldPatches=2x2" Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PORT="${PORT:-17777}" BIND=127.0.0.1
 features=$(IFS=,; echo "${*:-GallopProbe}")
+read -r -a extra <<<"${EXTRA_ARGS:-}"
 mkdir -p build
 logs=$(mktemp -d build/network-XXXXXX)
 echo "Network logs in $logs (features: $features)"
@@ -15,7 +18,7 @@ cleanup() {
     wait || true
 }
 trap cleanup EXIT
-Tools/server.sh run -PastureFeatures="$features" >"$logs/host" 2>&1 &
+Tools/server.sh run -PastureFeatures="$features" "${extra[@]}" >"$logs/host" 2>&1 &
 pids+=("$!")
 for attempt in {1..90}; do
     kill -0 "${pids[0]}"
@@ -24,7 +27,7 @@ for attempt in {1..90}; do
 done
 grep -i "listening on port $PORT" "$logs/host"
 for client in one two; do
-    Tools/server.sh join "127.0.0.1:$PORT" -PastureFeatures="$features" -nullrhi -nosound -unattended -stdout -FullStdOutLogOutput -ExecCmds="t.MaxFPS ${PROBE_FPS:-60}" >"$logs/$client" 2>&1 &
+    Tools/server.sh join "127.0.0.1:$PORT" -PastureFeatures="$features" "${extra[@]}" -nullrhi -nosound -unattended -stdout -FullStdOutLogOutput -ExecCmds="t.MaxFPS ${PROBE_FPS:-60}" >"$logs/$client" 2>&1 &
     pids+=("$!")
 done
 # These probes report independent outcomes on the driven and observed horses.
