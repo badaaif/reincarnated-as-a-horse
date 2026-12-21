@@ -12,7 +12,7 @@ namespace
 constexpr int32 PoolSize[] = {72, 36, 12};
 const FTransform Hidden(FQuat::Identity, FVector(0, 0, -100000), FVector(0.001));
 // The stream surface, just above the translucent water sheet.
-constexpr float Surface = -9;
+constexpr float StreamSurfaceZ = -9;
 } // namespace
 
 UHoofSpray::UHoofSpray()
@@ -73,7 +73,7 @@ void UHoofSpray::Footfall(const AHorseRunner& Horse, int32 Burst)
     const float Speed = Velocity.Size2D();
     if (PineValley::InStream(Feet) && Feet.Z < -12)
     {
-        const FVector Splash(Hoof.X, Hoof.Y, Surface);
+        const FVector Splash(Hoof.X, Hoof.Y, StreamSurfaceZ);
         Emit(Ring, Splash, FVector::ZeroVector, 0.9f, Random.FRandRange(0.8f, 1.1f) * Burst);
         for (int32 I = 0; I < 6 * Burst; ++I)
         {
@@ -138,7 +138,7 @@ void UHoofSpray::TickComponent(float DeltaTime, ELevelTick TickType, FActorCompo
             {
                 Bit.Velocity.Z -= 980 * DeltaTime;
                 Bit.Location += Bit.Velocity * DeltaTime;
-                if (Bit.Location.Z < Surface && Bit.Velocity.Z < 0)
+                if (Bit.Location.Z < StreamSurfaceZ && Bit.Velocity.Z < 0)
                     Bit.Age = Bit.Life;
                 Scale *= 1 - 0.5f * T;
             }

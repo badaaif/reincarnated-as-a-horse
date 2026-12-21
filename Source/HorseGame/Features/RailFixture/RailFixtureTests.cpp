@@ -9,7 +9,7 @@
 
 namespace
 {
-constexpr EAutomationTestFlags Flags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
+constexpr EAutomationTestFlags RailTestFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter;
 
 TOptional<FVector2f> HorseWindow(EHorseGait Gait)
 {
@@ -21,7 +21,7 @@ TOptional<FVector2f> HorseWindow(EHorseGait Gait)
 }
 } // namespace
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRailJumpableAtGallop, "HorseGame.RailFixture.JumpableAtGallop", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRailJumpableAtGallop, "HorseGame.RailFixture.JumpableAtGallop", RailTestFlags)
 bool FRailJumpableAtGallop::RunTest(const FString&)
 {
     const auto Window = HorseWindow(EHorseGait::Gallop);
@@ -32,7 +32,7 @@ bool FRailJumpableAtGallop::RunTest(const FString&)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRailBlocksWalking, "HorseGame.RailFixture.BlocksWalking", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRailBlocksWalking, "HorseGame.RailFixture.BlocksWalking", RailTestFlags)
 bool FRailBlocksWalking::RunTest(const FString&)
 {
     const auto* Movement = GetDefault<AHorseRunner>()->GetCharacterMovement();
@@ -43,7 +43,7 @@ bool FRailBlocksWalking::RunTest(const FString&)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRailSpace, "HorseGame.RailFixture.RailSpace", Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRailSpace, "HorseGame.RailFixture.RailSpace", RailTestFlags)
 bool FRailSpace::RunTest(const FString&)
 {
     // A rail turned to face world +Y: forward is +Y, along the rail is -X.
