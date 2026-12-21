@@ -27,7 +27,8 @@ inline constexpr double kTrunkRadius = 15;
 inline constexpr double kTrayRadius = 34;
 inline constexpr double kTrayHeight = 116; // where the dates lie
 inline constexpr double kCarpetRadius = 330;
-inline constexpr double kSandRadius = 600;
+inline constexpr double kSandRadius = 540;
+inline constexpr double kVergeRadius = 630; // where the last worn grass ends
 
 // Where the lips go, in the horse's component space, when the tray's middle is at `middle` there.
 inline Vec nearRim(Vec middle)
@@ -40,37 +41,80 @@ inline Vec nearRim(Vec middle)
 
 namespace shapes
 {
-// A level ring, or a disc when inner is 0, facing up. Wobble roughens the outer edge.
-inline void ring(Shape& s, double inner, double outer, double z, int sides, Paint colour, double wobble = 0)
+// A level ring, or a disc when inner is 0, facing up.
+inline void ring(Shape& s, double inner, double outer, double z, int sides, Paint colour)
 {
     for (int i = 0; i < sides; ++i)
     {
-        auto edge = [&](int k) {
-            const double rough = 1 + wobble * std::sin(2.4 * (k % sides) + 1);
-            return rim({0, 0, z}, outer * rough, 360. * k / sides);
-        };
         const Vec a = rim({0, 0, z}, inner, 360. * i / sides), b = rim({0, 0, z}, inner, 360. * (i + 1) / sides);
-        outward(s, a, edge(i), edge(i + 1), {0, 0, z - 50}, colour);
+        const Vec c = rim({0, 0, z}, outer, 360. * i / sides), d = rim({0, 0, z}, outer, 360. * (i + 1) / sides);
+        outward(s, a, c, d, {0, 0, z - 50}, colour);
         if (inner > 0)
-            outward(s, a, edge(i + 1), b, {0, 0, z - 50}, colour);
+            outward(s, a, d, b, {0, 0, z - 50}, colour);
     }
 }
 
-// One date: a stretched octahedron.
-inline void date(Shape& s, Vec middle, double radius, double tall, double turn, Paint colour)
+// Sand that wears out into the meadow through the same bands as Pine Valley's trail. The outer
+// bands stop where the trail comes in.
+inline void clearing(Shape& s)
 {
-    const Vec top = middle + Vec{0, 0, tall}, bottom = middle - Vec{0, 0, tall};
-    for (int i = 0; i < 4; ++i)
+    constexpr int sides = 26;
+    constexpr double z = 2.5;
+    constexpr double radii[] = {kCarpetRadius - 30, kSandRadius, kSandRadius + 45, kVergeRadius}; // starts under the carpet
+    constexpr uint32_t shades[] = {0xe6c58c, 0xc79751, 0xa59f47};
+    auto edge = [&](int band, int k) {
+        const double rough = band ? .045 * std::sin(2.4 * (k % sides) + 1) + .012 * std::sin(4.1 * (k % sides) + band) : 0;
+        return rim({0, 0, z - .4 * band}, radii[band] * (1 + rough), 360. * k / sides);
+    };
+    for (int band = 0; band < 3; ++band)
+        for (int i = 0; i < sides; ++i)
+        {
+            const double middle = 360. * (i + .5) / sides;
+            if (band && middle > 170 && middle < 210)
+                continue;
+            const Vec a = edge(band, i), b = edge(band, i + 1), c = edge(band + 1, i), d = edge(band + 1, i + 1);
+            outward(s, a, c, d, {0, 0, z - 50}, paint(shades[band]));
+            outward(s, a, d, b, {0, 0, z - 50}, paint(shades[band]));
+        }
+}
+
+// Blades of grass that lean away from each other, seen from both sides.
+inline void tuft(Shape& s, Vec foot, double tall, double turn)
+{
+    constexpr uint32_t greens[] = {0x50852b, 0x95b52f, 0x50852b, 0x86aa38, 0x50852b, 0xbbc534, 0x86aa38};
+    for (int i = 0; i < 7; ++i)
     {
-        const Vec a = rim(middle, radius, turn + 90 * i), b = rim(middle, radius, turn + 90 * (i + 1));
-        outward(s, a, b, top, middle, colour);
-        outward(s, a, b, bottom, middle, colour);
+        const double heading = turn + 137.5 * i, away = 3. * i;
+        const Vec root = rim(foot, away, heading);
+        const Vec a = rim(root, 6, heading + 85), b = rim(root, 6, heading - 85);
+        const Vec tip = rim(root, 6 + 1.6 * i, heading) + Vec{0, 0, tall * (1 - .09 * i)};
+        face(s, a, b, tip, paint(greens[i]));
+        face(s, b, a, tip, paint(greens[i]));
+    }
+}
+
+// One date: a long barrel with blunt ends, lying along any direction.
+inline void date(Shape& s, Vec middle, Vec along, double radius, double half, int sides, Paint colour)
+{
+    const Vec way = unit(along);
+    const Vec u = unit(cross(way, std::abs(way.z) < .9 ? Vec{0, 0, 1} : Vec{1, 0, 0})), v = cross(way, u);
+    auto skin = [&](double at, int i) {
+        const double a = 2 * 3.14159265358979 * i / sides;
+        return middle + way * (half * at) + u * (radius * std::cos(a)) + v * (radius * std::sin(a));
+    };
+    for (int i = 0; i < sides; ++i)
+    {
+        const Vec a = skin(-.62, i), b = skin(-.62, i + 1), c = skin(.62, i), d = skin(.62, i + 1);
+        outward(s, a, b, d, middle, colour);
+        outward(s, a, d, c, middle, colour);
+        outward(s, a, b, middle - way * half, middle, colour);
+        outward(s, c, d, middle + way * half, middle, colour);
     }
 }
 
 inline Paint ripe(int i)
 {
-    constexpr uint32_t shades[] = {0xb4571d, 0x7c3216, 0xd98a2b, 0x964219};
+    constexpr uint32_t shades[] = {0xa84f1f, 0x7c3216, 0xc06a26, 0x8d3d18};
     return paint(shades[i % 4]);
 }
 
@@ -86,12 +130,18 @@ inline void palm(Shape& s, const Palm& p)
         tube(s, along(t), wide, along(next), top, 6, 30. * i + p.turn, paint(i % 2 ? 0x8a5f3a : 0x74492b));
     }
     const Vec crown = along(1);
-    // Ripe bunches hang under the leaves.
+    // Ripe bunches hang on orange stalks under the leaves, small at the top and heavy below.
     for (int k = 0; k < 4; ++k)
     {
-        const Vec stem = rim(crown, 30, p.turn + 90 * k + 20) - Vec{0, 0, 24};
-        for (int i = 0; i < 7; ++i)
-            date(s, rim(stem, i < 6 ? 9 - i * .6 : 0, 137. * i) - Vec{0, 0, 9. * i}, 8, 9, 40. * i, ripe(i + k));
+        const double heading = p.turn + 90 * k + 20;
+        const Vec stem = rim(crown, 34, heading) - Vec{0, 0, 30};
+        tube(s, stem - Vec{0, 0, 8}, 2.4, rim(crown, 14, heading) + Vec{0, 0, 2}, 3.4, 3, heading, paint(0xd98a2b));
+        for (int i = 0; i < 8; ++i)
+        {
+            const double around = 120. * i + (i < 5 ? 0 : 60);
+            const double out = i < 2 ? 4 : i < 5 ? 10 : 7.5, down = i < 2 ? 6 : i < 5 ? 18 : 31;
+            date(s, rim(stem, out, around) - Vec{0, 0, down}, rim({0, 0, -1.6}, 1, around), 5.6, 11.5, 4, ripe(i + k));
+        }
     }
     // Feathered leaves arch out and droop. Every leaflet is one triangle seen from both sides.
     constexpr int leaves = 11, leaflets = 7;
@@ -123,7 +173,16 @@ inline Shape scenery()
 {
     using namespace shapes;
     Shape s;
-    ring(s, kCarpetRadius, kSandRadius, 2.5, 22, paint(0xe6c58c), .05);
+    clearing(s);
+    // Grass creeps back in families, never across the way in.
+    struct Tuft
+    {
+        double heading, radius, tall;
+    };
+    int count = 0;
+    for (const Tuft& t : {Tuft{12, 590, 42}, Tuft{18, 626, 30}, Tuft{74, 604, 38}, Tuft{81, 572, 26}, Tuft{128, 600, 44},
+                          Tuft{134, 634, 30}, Tuft{238, 608, 34}, Tuft{244, 572, 42}, Tuft{297, 596, 45}, Tuft{303, 628, 28}})
+        tuft(s, rim({0, 0, 1}, t.radius, t.heading), t.tall, 47. * count++);
     // Woven bands around the tray, with a ring of diamonds.
     struct Band
     {
@@ -159,8 +218,10 @@ inline Shape bunch(int index)
     const Vec middle = rim({0, 0, kTrayHeight}, 19, 72. * index + 180);
     for (int i = 0; i < 9; ++i)
     {
-        const Vec lie = rim(middle, i < 6 ? 8.5 : 3.5, 60. * i + 25 * index) + Vec{0, 0, i < 6 ? 0. : 7.};
-        shapes::date(s, lie, 4.6, 6, 35. * i, shapes::ripe(i + index));
+        // Six lie in a ring and three on top, tipped every which way.
+        const Vec lie = rim(middle, i < 6 ? 8.5 : 4, (i < 6 ? 60. : 120.) * i + 25 * index) + Vec{0, 0, i < 6 ? 0. : 6.};
+        const Vec along = rim({0, 0, .3 * std::sin(2.3 * i + index)}, 1, 60. * i + 25 * index + 70 + 25 * std::sin(1.9 * i));
+        shapes::date(s, lie, along, 3.5, 8.6, 6, shapes::ripe(i + index));
     }
     return s;
 }

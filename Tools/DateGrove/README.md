@@ -60,5 +60,5 @@ To check a late join, start a dance with one client, then join with a second. Th
 
 ```sh
 ./Tools/DateGrove/build.sh
-blender -b Art/Naqeeb-Diorama.blend --python-exit-code 1 -P Tools/DateGrove/preview.py
+blender -b Art/RideNaqeeb/Naqeeb-Bay.blend --python-exit-code 1 -P Tools/DateGrove/preview.py
 ```

@@ -53,6 +53,9 @@ private:
     UPROPERTY()
     TObjectPtr<UTextRenderComponent> Sign;
 
+    UPROPERTY()
+    TObjectPtr<UTextRenderComponent> SignShade; // behind the sign
+
     dategrove::Tray Tray; // server
     FString SignText, Said;
     double SaidUntil = 0;
