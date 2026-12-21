@@ -5,6 +5,8 @@ description: Design, build or review low-poly diorama characters for Reincarnate
 
 # Character art
 
+If starting here, read [Art Direction](../art-direction/SKILL.md) once for the shared reference and review process. Apply the passes below to the character within that scene.
+
 A friend across the trail should recognize **who this is and what they are about to do**. Up close, they should discover a detail that makes the character worth watching. Give the joke a believable body. A horse taking its job as a waiter very seriously fits the [game’s vision](../../../docs/vision.md).
 
 Open [Naqeeb in profile](examples/naqeeb.png) for the scale of the facets, the distribution of detail and the broad areas of color. Use [Naqeeb’s bay model](../../../Art/RideNaqeeb/Naqeeb-Bay.blend) for equine proportions, rigging and gait timing. For other species, study their own anatomy and compare them beside Naqeeb for scale and style.
