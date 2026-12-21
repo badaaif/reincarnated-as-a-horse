@@ -1,5 +1,8 @@
 #include "Features/RockCover/RockCoverActor.h"
+#include "Components/BoxComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Misc/AutomationTest.h"
+#include "UObject/Package.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 // The same planner calls as Tools/RockCover/tests.cpp, through the module that ships them, plus the
@@ -56,6 +59,28 @@ bool FRockCoverShapes::RunTest(const FString& Parameters)
     Boulder.worn = true;
     TestEqual(TEXT("Mesh name"), RockCoverArt::MeshPath(Boulder),
               FString(TEXT("/Game/Features/RockCover/SM_Rock_Boulder_Worn_Slate_Moss.SM_Rock_Boulder_Worn_Slate_Moss")));
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRockCoverBatches, "HorseGame.RockCover.BatchesNeverCollide",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// Test clients run with -nullrhi and draw no gravel, so a riding probe cannot show that gravel never
+// slows a horse. The adapter configures every drawn batch and every solid through these functions.
+bool FRockCoverBatches::RunTest(const FString& Parameters)
+{
+    auto* Batch = NewObject<UInstancedStaticMeshComponent>(GetTransientPackage());
+    RockCoverArt::ConfigureBatch(*Batch);
+    TestTrue(TEXT("Batch has no collision"), Batch->GetCollisionEnabled() == ECollisionEnabled::NoCollision);
+    TestFalse(TEXT("Batch affects navigation"), Batch->CanEverAffectNavigation());
+    auto* Solid = NewObject<UBoxComponent>(GetTransientPackage());
+    RockCoverArt::ConfigureSolid(*Solid);
+    TestTrue(TEXT("Solid collides"), Solid->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+    TestTrue(TEXT("Solid blocks pawns"), Solid->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block);
+    TestTrue(TEXT("Solid cannot be stepped onto"), Solid->CanCharacterStepUpOn == ECB_No);
+    TestTrue(TEXT("Solid is static"), Solid->Mobility == EComponentMobility::Static);
+    TestEqual(TEXT("Meadow preset"), FString(ANSI_TO_TCHAR(RockCoverArt::PresetOf(1).name)), FString(TEXT("Meadow")));
+    TestEqual(TEXT("Preset flag"), int32(RockCoverArt::PresetFromCommandLine(TEXT("-RockPreset=Meadow"))), 1);
+    TestEqual(TEXT("Default preset"), int32(RockCoverArt::PresetFromCommandLine(TEXT(""))), 0);
     return true;
 }
 #endif

@@ -29,6 +29,6 @@ if grep -h 'PastureProbe FAIL' "$dir"/one "$dir"/two; then exit 1; fi
 join late
 waitlog late 'WoodlandCover .* items'
 test "$(grep -l 'WoodlandCover .* items' "$dir"/{host,one,two,late} | wc -l)" = 4
-lines=$(grep -ho 'landmarks [0-9a-f,]*, digest [0-9a-f]*' "$dir"/{host,one,two,late} | sort -u)
+lines=$(grep -ho '[0-9]* items, [0-9]* solid, landmarks [0-9a-f,]*, digest [0-9a-f]*' "$dir"/{host,one,two,late} | sort -u)
 test "$(echo "$lines" | wc -l)" = 1
 echo "four processes built the same woodland: $lines"

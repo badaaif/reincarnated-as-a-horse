@@ -45,7 +45,8 @@ for (const woods::Item& Item : Woods.items)
 For example, a seed 73 log has the footprint `{Box, x 1951, y 1011, z 26, radius 20, halfLength 158, yaw 12}`, which gives a 3.2 m box 40 cm thick.
 
 - **Presets.** The default is `woods::showcase()`: sparse near the start, denser beyond the join, with the open pair at U = 6.5 m. `woods::openPair()` keeps the trees sparse throughout and `woods::grove()` makes them dense throughout. You can change density, spacing, path clearance, gap circles, protected circles, the share of clearings and the landmarks.
-- **Spacing in any order.** A tree survives only if no suitable candidate within `minSpacing` (3 m) has a higher priority. The check reads candidates in neighbouring patches. Two patches therefore agree at their join whichever is built first, and no crown is duplicated.
+- **Spacing in any order.** No two trunks stand closer than `minSpacing` (3 m), or 4.2 m from a landmark fir. Suitable candidates are bucketed into world blocks one spacing wide and resolved greedily, highest priority first, in four phases of a 2 × 2 block colouring. Blocks of one phase are a whole block apart, so they never compete, and a block's result depends only on blocks within three of it. Each request reads that fixed halo, so two patches agree at their join whichever is built first, and no crown is duplicated. A candidate yields only to trees that actually stand, so density controls the stand: over 12 seeds on the 2 × 2 field, `openPair()` grows 75 scattered trees, `showcase()` 121 and `grove()` 155.
+- **Exact thresholds.** Distance thresholds compare squared distances or `std::sqrt`, which round the same on every platform, rather than `std::hypot`.
 - **Routes and gaps.**
   - Trunks keep 80 cm beyond the path's shoulder and stay out of the keep-out area and protected circles. By default those circles are the path's entry and the hilltop.
   - Every point along a log is checked the same way.
@@ -79,7 +80,7 @@ In the engine:
 
 ```sh
 ./Tools/test-unit.sh HorseGame.WoodlandCover
-./Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe        # the default 2 × 1 field
+./Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe        # the default 2 × 1 field; test-server.sh cannot pass -FieldPatches
 ./Tools/WoodlandCover/test-session.sh                                          # 2 × 2, two riders, a late joiner
 ./Tools/server.sh run -PastureFeatures=GenerationField,WoodlandCover -FieldPatches=2x2 -WoodlandTint=Autumn
 ./Tools/server.sh join 127.0.0.1:7777 -PastureFeatures=GenerationField,WoodlandCover
@@ -89,7 +90,7 @@ The server reads `-WoodlandPreset=Showcase|OpenPair|Grove` and `-WoodlandTint=Su
 
 ## Budget
 
-On seed 73 the 2 × 2 showcase holds 125 items: 13 trees, 57 shrubs, 44 reeds, 7 stumps and 2 logs, and 21 of them are solid. That is about 20,000 triangles in up to ten instanced batches, with about 49% canopy. The 2 × 1 field holds 40 items and 8 solid shapes. Each solid is a capsule or box component, and nothing ticks after it is built.
+On seed 73 the 2 × 2 showcase holds 127 items: 17 trees, 58 shrubs, 43 reeds, 6 stumps and 3 logs, and 23 of them are solid. That is an estimated 20,000 to 25,000 triangles (scaled from the earlier 13-tree estimate, not re-measured) in up to ten instanced batches, with about 58% canopy. The 2 × 1 field holds 40 items and 9 solid shapes. Each solid is a static, net-addressable capsule or box component named from its item id, so a horse standing on a log resolves the same base on every peer. Nothing ticks after the build.
 
 - Trees and logs cast shadows, so the light reads through the firs.
 - Shrubs and reeds cast none and stay below the horse's withers, so the legs stay readable.
