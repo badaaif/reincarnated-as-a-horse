@@ -1,20 +1,34 @@
 # Living roadmap
 
-**Our next shared playtest** ends with two horses arguing about who cleared a jump first and a third ringing the dinner bell. The tests should settle the score. Dinner is optional.
+**The next playable is [Four Idiots and a Cart](paddock/first-playable.md).** Give four friends human intelligence, horse bodies, one cart, a hill, five bales and a seesaw. If we removed every quest and reward, would they still choose to spend Friday evening here?
 
-These are goals and ideas. Check the checkout and Git history for what actually runs. Use the [parallel playtest plan](module-map.md) to divide the first ride among friends. Choose any [playable slice](world-slices.md) or invent one.
+[Ordered issues and dependencies](backlog.md) · [First playable issues](https://github.com/fbal98/reincarnated-as-a-horse/issues?q=is%3Aissue%20label%3A%2201%20-%20First%20playable%22%20sort%3Acreated-asc) · [Playtest record](paddock/playtest.md) · [Why start with the toy](paddock/research.md)
 
-## Now — meet, jump and return
+## Now — test one evening in the Paddock
 
-| Outcome | Independent starts | How to tell it works |
-| --- | --- | --- |
-| Get friends into the same game | Developer setup, build checks, safe automatic publishing | Two clean checkouts can join the same build. A failed change stays off main. |
-| Bring Aster onto the trail | Take the [animated horse](../README.md#ride-aster) out of the test arena and tune the chase view on a bend. | Each rider can distinguish the other's gait and see the landing through the turn. |
-| Find a gathering spot | A pine trail, a meeting clearing or a bell | A visitor follows the trail without voice chat. Both riders hear one ring. |
-| Build a jump and try it | Rail placement and scoring can use the same fixed test obstacle | A guest cannot delete the rail. Both see a clean crossing score once. |
-| Come back tomorrow | Save one rail with a stable owner once placement works | Restart the server. The rail returns and only the right player can edit it. |
+The arena already supports Aster's gaits and jump. [Pine Valley](../Tools/PineValley/README.md) and the [planet globe](../Tools/Planet/README.md) are separate experiments. Everything in the table is proposed work. Use the [slice map](module-map.md#first-playtest) to take one outcome.
 
-## Next — give places a purpose
+| Order | Outcome | What would change our minds |
+|---|---|---|
+| 01.01–01.02 | Enter an empty field together and observe four separate riders. | If a returning player cannot see the same scene, fix that before adding more physics. |
+| 01.03–01.05 | Look at a friend, talk and discover what opening a full mouth costs. | If no one can tell why the bale dropped, improve anticipation before adding more controls. |
+| 01.06–01.09 | Stack, kick, fall, tow, get free and try again. | If someone else can keep you stuck, fix release and recovery first. |
+| 01.10–01.12 | Load, pull, launch and overturn. Reset without leaving. | If players reset after every spill, give them more ways to rescue the mess. |
+| 01.13–01.14 | Verify four-player performance, then let friends play without assignments. | If they need a mission to stay, improve or cut a toy and run another session. |
+
+Keep the 80 FPS floor. The last test needs real friends. A clean probe does not count as a laugh or an invitation to play again.
+
+## After the first playable
+
+- **02–03** · Keep [the Paddock](paddock/playground.md) as the testing ground. Try Act Natural, reversible physical interactions and one farmer with a day to get through.
+- **04–06** · Expand the [planet](game-design.md) into the [first rideable valley](planet-inventory.md#the-first-ride), then add distinct regions, evolving life and underground spaces. The field can run independently of streamed terrain.
+- **07** · Return to shared construction, stable ownership, the [rail and scoring test](module-map.md#rail-playtest), a gathering spot and a bell. Revisit the same placed rail after a restart.
+- **08** · If free play earns another visit, prototype [The Great Stable Escape](paddock/adventure.md) and one player-invented Party round. Decide whether to expand toward the summit after the short tests.
+- **09** · Inspect other worlds and their possible habitats when there is a reason to visit them.
+
+These are proposed priorities. A player can still choose any [small experiment](world-slices.md) or invent one.
+
+## Other ideas to try with friends
 
 - **World objects.** Open a gate for a friend, light the market or send a cart down a hill. [Object ideas](world-slices.md#world-objects)
 - **Biomes.** Find the second rider in the marsh, cross the high pass or race the tide. [Routes and landmarks](world-slices.md#biomes)

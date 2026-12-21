@@ -19,7 +19,7 @@ Look at recent changes, the [vision](vision.md) and the [roadmap](roadmap.md). S
 
 ## Let's build
 
-1. Turn the idea into one action and one observable result for another player. Check [the first four slices](module-map.md) or [the wider catalog](world-slices.md) if useful. Ideas outside both lists are welcome.
+1. Turn the idea into one action and one observable result for another player. Check the [ordered backlog](backlog.md), [playtest slices](module-map.md) or [wider catalog](world-slices.md) if useful. Ideas outside these lists are welcome.
 2. Follow [Build a slice](slices.md) for isolation, ownership, integration and probes. Infer routine details. Ask only about decisions that change the player's intent or another contributor's work.
 3. Keep the server responsible for shared outcomes. Give clients immediate feedback and an explanation for rejected actions. With a temporary prop or test level the slice should work without another contributor's unfinished feature.
 4. Commit only the intended changes on the feature branch. Explain the visible behavior in the commit message. Update the owning guide if a rule changed and the roadmap only if priorities changed.

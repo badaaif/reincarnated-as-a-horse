@@ -2,7 +2,7 @@
 
 Use these ideas when someone asks for inspiration or wants to build an object, a biome or a rule. Each row is an independent experiment. Pick one, keep the first version small and use the last column as the playtest. A contributor can also bring an idea from outside this list.
 
-**Start tonight.** One friend makes a bell ring. Another makes a trail ending at a post. A third makes a race between two markers. All three can test alone. Later, place the bell at the post and use it to start the race. The bell announces a ring. The race decides whether the riders are ready.
+**Current playtest.** See [Four Idiots and a Cart](paddock/first-playable.md) and the [ordered issues](backlog.md). The ideas here remain optional. One friend can make a bell ring, another can mark a trail and a third can try a race. Each feature should still work when the others are absent.
 
 Before editing, read [Build a slice](slices.md). For a first implementation, keep test props, temporary items and timers inside the slice. Test with two clients. For every change to shared state, check what a late arrival sees.
 

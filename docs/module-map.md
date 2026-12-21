@@ -4,6 +4,19 @@ Use this plan when several people want to build at once. Pick one outcome per co
 
 ## First playtest
 
+Use the [four-horse field](paddock/first-playable.md) and the dependencies in the [ordered backlog](backlog.md). Keep each slice playable with two riders. The final test needs four.
+
+| Slice | Shared fact | What a friend can verify |
+|---|---|---|
+| Paddock and test harness | Safe starts, stable object identities and four distinct clients | A returning rider sees the same toys and other horses. |
+| Gaze and voice | Aim, breath and committed call | A friend can tell who is watching and when the mouth will open. |
+| Grip and props | One holder per grip, release takes priority | Only one mouth gets a contested bale. A full neigh drops it. |
+| Kick and recovery | Contact direction, body state and permission | A willing horse can be towed, get free and stand without a vote. |
+| Cart and seesaw | Shared load, motion, pivot and safe limits | A friend can change a launch by moving the ballast. |
+| Reset and test | One reset generation and personal rescue | A stale grab fails after reset. Nothing outside this session changes. |
+
+## Rail playtest
+
 One horse places a rail. A friend follows a trail to it without voice directions, jumps it and gets one point. Both players see the result.
 
 The [prototype](../README.md#run-local-multiplayer) supplies movement, [Ride Aster](../README.md#ride-aster) and a [test rail](slices.md#use-the-rail-fixture). The rail tests prove that horses can clear an obstacle or get blocked. Players still need a way to create obstacles and score jumps.

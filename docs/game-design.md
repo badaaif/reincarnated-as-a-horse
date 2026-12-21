@@ -1,8 +1,10 @@
 # The shared world
 
+Start with [Four Idiots and a Cart](paddock/first-playable.md) for the next gameplay experiment. This page describes the longer-term physical world. The [current planet prototype](../Tools/Planet/README.md) covers a subset. The [front-end inventory](planet-inventory.md) and [ordered issues](backlog.md) connect that prototype to rideable terrain.
+
 ## Automatic world generation
 
-The current design focuses on generating the physical world for open-ended exploration. Even the people who wrote the generator should be able to discover unfamiliar places. AI-generated narrative is excluded. Story and gameplay design are on hold.
+The generator creates the physical world for open-ended exploration. Even the people who wrote it should be able to discover unfamiliar places. AI-generated narrative is excluded. The [optional adventure](paddock/adventure.md) is an authored proposal. It never requires the generator to produce a particular species, village or story.
 
 ### Planetary system
 
@@ -98,7 +100,7 @@ Run the same seed twice and compare elevation and drainage data. Check that wate
 
 We chose **connected parcels** so friends can follow one another from the village to a player's creation without a menu or loading gate. A parcel is a stretch of land one player owns within the continuous world. Shared wilderness between parcels gives horses room to explore together.
 
-The [first playtest](module-map.md#first-playtest) can test the journey in a single level before we settle the permanent layout. The key design question is how to keep trails connected when players reshape the land.
+The [rail playtest](module-map.md#rail-playtest) can test the journey in a single level before we settle the permanent layout. The key design question is how to keep trails connected when players reshape the land.
 
 ## Open collaboration
 
