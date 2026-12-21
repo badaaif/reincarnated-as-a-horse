@@ -140,6 +140,7 @@ void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponen
         Pose.TailSwing = Swing.Value;
         Pose.TailLift = Lift + Cue;
         Pose.HeadSpin = HeadSpin;
+        Pose.Turns = Turns;
     }
     Super::TickComponent(Delta, TickType, Tick);
 }

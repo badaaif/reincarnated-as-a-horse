@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Foundation/PastureFeature.h"
+#include "Features/RideNaqeeb/NaqeebAnim.h"
 #include "Features/RideNaqeeb/RidingFeel.h"
 #include "RideNaqeeb.generated.h"
 
@@ -45,6 +46,10 @@ public:
     // Degrees the head turns about the up axis at the poll. Other slices set it each frame
     // (SpinJump); RideNaqeeb never changes it.
     float HeadSpin = 0;
+
+    // Bones that another slice moves on top of the gait, parents before children. The slice that
+    // fills this (DateGrove) also empties it. RideNaqeeb never changes it.
+    TArray<FNaqeebBoneTurn> Turns;
 
     UPROPERTY()
     TObjectPtr<URideNaqeebFeature> Feature;
