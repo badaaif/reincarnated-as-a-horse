@@ -60,8 +60,6 @@ struct FRidingWorld
             Horse->AddMovementInput(Horse->GetActorForwardVector().RotateAngleAxis(45. * Turn, FVector::UpVector));
             Move->TickComponent(Dt, LEVELTICK_All, &Move->PrimaryComponentTick);
         };
-        for (int32 Frame = 0; Frame < Rate; ++Frame)
-            Step(1.f / Rate);
         if (Hitch)
         {
             Step(.5f);
@@ -99,6 +97,7 @@ bool FRidingGround::RunTest(const FString&)
         }
     for (int32 Turn : {0, -1, 1})
     {
+        double Worst = 0;
         const FVector Reference = Scene.Ride(240, Turn, false);
         AddInfo(FString::Printf(TEXT("Steer %d: %s"), Turn, *Reference.ToString()));
         TestTrue(TEXT("Rides at full speed"), Scene.Move->Velocity.Size2D() > 760);
@@ -107,10 +106,12 @@ bool FRidingGround::RunTest(const FString&)
             for (bool Hitch : {false, true})
             {
                 const FVector End = Scene.Ride(Rate, Turn, Hitch);
+                Worst = FMath::Max(Worst, FVector::Dist(End, Reference));
                 if (FVector::Dist(End, Reference) > 2)
                     AddError(FString::Printf(TEXT("%d FPS steer %d hitch %d: %s vs %s"), Rate, Turn, Hitch,
                                              *End.ToString(), *Reference.ToString()));
             }
+        AddInfo(FString::Printf(TEXT("Worst endpoint error %.4f cm"), Worst));
     }
     return true;
 }
@@ -193,21 +194,21 @@ bool FRidingCamera::RunTest(const FString&)
     Scene.Box({0, 0, 200}, {300, 300, 200});
     Riding::FFollow State;
     for (int32 Rate = 2; Rate <= 240; Rate = Rate == 2 ? 10 : Rate + 1)
-    for (int32 Yaw = -180; Yaw < 180; Yaw += 5)
-        for (double Side : {0., 260., 320., 400.})
-        {
-            Scene.Reset({-470, Side, 90}, Yaw);
-            State.Offset = FVector(100, -60, 0);
-            UNaqeebMesh::PositionCamera(*Scene.Horse, State, -10, 1.f / Rate);
-            Boom->TickComponent(1.f / Rate, LEVELTICK_All, &Boom->PrimaryComponentTick);
-            const FTransform Socket = Boom->GetSocketTransform(USpringArmComponent::SocketName);
-            const FBox Solid(FVector(-300, -300, 0), FVector(300, 300, 400));
-            TestTrue(TEXT("Camera outside cabin"), !Solid.IsInside(Socket.GetLocation()));
-            for (double X : {-1., 1.})
-                for (double Y : {-1., 1.})
-                    TestTrue(TEXT("Ultrawide 99 degree near plane outside cabin"),
-                             !Solid.IsInside(Socket.TransformPosition(FVector(10, X * 15.4, Y * 6.6))));
-        }
+        for (int32 Yaw = -180; Yaw < 180; Yaw += 5)
+            for (double Side : {0., 260., 320., 400.})
+            {
+                Scene.Reset({-470, Side, 90}, Yaw);
+                State.Offset = FVector(100, -60, 0);
+                UNaqeebMesh::PositionCamera(*Scene.Horse, State, -10, 1.f / Rate);
+                Boom->TickComponent(1.f / Rate, LEVELTICK_All, &Boom->PrimaryComponentTick);
+                const FTransform Socket = Boom->GetSocketTransform(USpringArmComponent::SocketName);
+                const FBox Solid(FVector(-300, -300, 0), FVector(300, 300, 400));
+                TestTrue(TEXT("Camera outside cabin"), !Solid.IsInside(Socket.GetLocation()));
+                for (double X : {-1., 1.})
+                    for (double Y : {-1., 1.})
+                        TestTrue(TEXT("Ultrawide 99 degree near plane outside cabin"),
+                                 !Solid.IsInside(Socket.TransformPosition(FVector(10, X * 15.4, Y * 6.6))));
+            }
     return true;
 }
 
