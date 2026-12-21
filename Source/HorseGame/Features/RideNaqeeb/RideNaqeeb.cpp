@@ -1,5 +1,6 @@
 #include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Features/RideNaqeeb/NaqeebAnim.h"
+#include "Foundation/LowPolyMesh.h"
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -142,9 +143,42 @@ void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponen
         Pose.TailSwing = Swing.Value;
         Pose.TailLift = Lift + Cue;
         Pose.HeadSpin = HeadSpin;
-        Pose.Turns = Turns;
+        Pose.Turns.Reset();
+        for (const auto& Slice : Turns)
+            Pose.Turns.Append(Slice.Value);
     }
     Super::TickComponent(Delta, TickType, Tick);
+}
+
+void UNaqeebMesh::SetTurns(FName Slice, const std::vector<lowpoly::BoneTurn>& Bones)
+{
+    const USkeletalMesh* Model = GetSkeletalMeshAsset();
+    if (Bones.empty() || !Model)
+    {
+        Turns.Remove(Slice);
+        return;
+    }
+    TArray<FNaqeebBoneTurn>& List = Turns.FindOrAdd(Slice);
+    List.Reset();
+    for (const lowpoly::BoneTurn& Bone : Bones)
+        List.Add({Model->GetRefSkeleton().GetBoneName(Bone.joint), LowPolyMesh::ToUnreal(Bone.turn), LowPolyMesh::ToUnreal(Bone.shift), float(Bone.still)});
+}
+
+std::vector<lowpoly::Joint> UNaqeebMesh::RestJoints(const USkeletalMesh& Model)
+{
+    const FReferenceSkeleton& Skeleton = Model.GetRefSkeleton();
+    std::vector<lowpoly::Joint> Joints;
+    TArray<FTransform> Placed;
+    for (int32 I = 0; I < Skeleton.GetNum(); ++I)
+    {
+        const int32 Parent = Skeleton.GetParentIndex(I);
+        const FTransform& Local = Skeleton.GetRefBonePose()[I];
+        const FTransform At = Parent == INDEX_NONE ? Local : Local * Placed[Parent];
+        Placed.Add(At);
+        const FVector Where = At.GetLocation();
+        Joints.push_back({TCHAR_TO_UTF8(*Skeleton.GetBoneName(I).ToString()), Parent, {Where.X, Where.Y, Where.Z}});
+    }
+    return Joints;
 }
 
 void UNaqeebMesh::Feel(AHorseRunner& Horse, float Delta, bool bFalling, float Speed)

@@ -75,6 +75,11 @@ public:
 - **Per-horse behaviour** goes in a component added from `HorseReady`. Use `AddReplicatedComponent` for anything with Server RPCs or replicated state. Add a plain component with `NewObject` and `RegisterComponent` for client-only visuals.
 - **Movement and gait** are read-only for slices: `Horse.Gait`, `Horse.GetVelocity()`, `Horse.GetCharacterMovement()->IsFalling()` and `AHorseRunner::GaitSpeed`. Ride Naqeeb may hide `Horse.GetPlaceholder()` and tune `Horse.GetBoom()`. Spin jump may launch its own horse upward once per jump, on the rider and the server together.
 
+### Share poses and shapes
+
+- **Move Naqeeb's bones.** Call `UNaqeebMesh::SetTurns` with your slice's name every frame, and an empty pose when you finish. Each slice's turns add to the gait without clearing another's. Set `still` to hold a bone away from the gait.
+- **Build low-poly shapes.** [LowPoly.h](../Source/HorseGame/Foundation/LowPoly.h) is plain C++, so poses and triangles can be tested without Unreal. `LowPolyMesh::AddSection` uploads the triangles.
+
 ## Use the rail fixture
 
 Every rail is an `ARailFixture` ([RailFixture.h](../Source/HorseGame/Features/RailFixture/RailFixture.h)): a plain 10 × 300 × 60 cm box that blocks horses, replicates and is always relevant.

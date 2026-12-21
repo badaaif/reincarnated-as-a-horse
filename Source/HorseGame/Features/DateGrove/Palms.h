@@ -3,34 +3,12 @@
 // uploads these triangles, and Tools/DateGrove renders and checks the same ones offline.
 //
 // Space  Centimetres. The tray stands at the origin, riders arrive from -X and +Z is up.
-// Faces  Flat shaded, wound for Unreal: the normal is cross(c - a, b - a).
 #include "BellyDance.h"
 #include "Dates.h"
-#include <cstdint>
 #include <vector>
 
 namespace dategrove
 {
-struct Paint
-{
-    uint8_t r = 0, g = 0, b = 0;
-};
-
-// Hex colours take the same grade as Tools/PineValley/model.py, whose material draws them.
-inline Paint paint(uint32_t hex)
-{
-    auto grade = [](uint32_t v) { return uint8_t(std::lround(255 * std::pow(v / 255., 1.42))); };
-    return {grade((hex >> 16) & 255), grade((hex >> 8) & 255), grade(hex & 255)};
-}
-
-struct Corner
-{
-    Vec at, normal;
-    Paint colour;
-};
-
-using Shape = std::vector<Corner>; // three corners per triangle
-
 struct Palm
 {
     Vec foot;
@@ -62,42 +40,6 @@ inline Vec nearRim(Vec middle)
 
 namespace shapes
 {
-inline void face(Shape& s, Vec a, Vec b, Vec c, Paint colour)
-{
-    const Vec n = unit(cross(c - a, b - a));
-    for (Vec p : {a, b, c})
-        s.push_back({p, n, colour});
-}
-
-// A triangle whose normal points away from `inside`.
-inline void outward(Shape& s, Vec a, Vec b, Vec c, Vec inside, Paint colour)
-{
-    if (dot(cross(c - a, b - a), a - inside) < 0)
-        std::swap(b, c);
-    face(s, a, b, c, colour);
-}
-
-inline Vec rim(Vec middle, double radius, double degrees)
-{
-    const double a = degrees * 3.14159265358979 / 180;
-    return middle + Vec{radius * std::cos(a), radius * std::sin(a), 0};
-}
-
-// A tapered tube between two level rings, with an optional lid.
-inline void tube(Shape& s, Vec low, double wide, Vec high, double narrow, int sides, double turn, Paint colour, bool lid = false)
-{
-    const Vec inside = (low + high) * .5;
-    for (int i = 0; i < sides; ++i)
-    {
-        const double a = turn + 360. * i / sides, b = turn + 360. * (i + 1) / sides;
-        const Vec p = rim(low, wide, a), q = rim(low, wide, b), r = rim(high, narrow, a), t = rim(high, narrow, b);
-        outward(s, p, q, t, inside, colour);
-        outward(s, p, t, r, inside, colour);
-        if (lid)
-            outward(s, high, r, t, inside, colour);
-    }
-}
-
 // A level ring, or a disc when inner is 0, facing up. Wobble roughens the outer edge.
 inline void ring(Shape& s, double inner, double outer, double z, int sides, Paint colour, double wobble = 0)
 {
@@ -214,10 +156,10 @@ inline Shape scenery()
 inline Shape bunch(int index)
 {
     Shape s;
-    const Vec middle = shapes::rim({0, 0, kTrayHeight}, 19, 72. * index + 180);
+    const Vec middle = rim({0, 0, kTrayHeight}, 19, 72. * index + 180);
     for (int i = 0; i < 9; ++i)
     {
-        const Vec lie = shapes::rim(middle, i < 6 ? 8.5 : 3.5, 60. * i + 25 * index) + Vec{0, 0, i < 6 ? 0. : 7.};
+        const Vec lie = rim(middle, i < 6 ? 8.5 : 3.5, 60. * i + 25 * index) + Vec{0, 0, i < 6 ? 0. : 7.};
         shapes::date(s, lie, 4.6, 6, 35. * i, shapes::ripe(i + index));
     }
     return s;
