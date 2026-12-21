@@ -1,0 +1,85 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Features/GenerationField/Field.h"
+#include "Foundation/PastureFeature.h"
+#include "GameFramework/Actor.h"
+#include "GenerationField.generated.h"
+
+class UMaterialInterface;
+class UProceduralMeshComponent;
+
+// The Unreal side of the generation field. Field.h owns the numbers; this file only turns them into
+// a rideable surface. See Tools/GenerationField/README.md for units, axes and commands.
+namespace GenerationFieldMesh
+{
+// One mesh section per patch: the field's flat-shaded triangles in world space, with Pine Valley
+// Paint colours (alpha 0, so nothing glows). Collision is cooked from the same arrays.
+HORSEGAME_API void ToSection(const genfield::Surface& Surface, TArray<FVector>& Vertices, TArray<int32>& Triangles,
+                             TArray<FVector>& Normals, TArray<FColor>& Colours);
+
+// -FieldSeed=73 -FieldPreset=Hill|Flat -FieldPatches=2x1, read by the server.
+HORSEGAME_API genfield::Field FromCommandLine(const TCHAR* CommandLine);
+} // namespace GenerationFieldMesh
+
+// The seeded test field: two adjoining 10 × 10 m patches 10 m ahead of the arena starts, with a low
+// hill in the second, a pale path across the join and a marked keep-out area. The server spawns it
+// and replicates only the seed, preset and patch count. Every peer builds identical ground and
+// collision from them, so a late joiner gets the same surface without streaming geometry.
+UCLASS()
+class HORSEGAME_API AGenerationField : public AActor
+{
+    GENERATED_BODY()
+public:
+    AGenerationField();
+    virtual void BeginPlay() override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    // The field in this world, or null. Other layers read it here instead of editing a map.
+    static AGenerationField* Find(const UWorld* World);
+
+    // Server only, before BeginPlay.
+    void Configure(const genfield::Field& Definition);
+
+    bool IsBuilt() const { return bBuilt; }
+    const genfield::Field& Definition() const { return Field; }
+    genfield::Sample SampleAt(const FVector& World) const { return genfield::sample(Field, World.X, World.Y); }
+    // Z of the built triangles under a world position: where a hoof or a marker stands.
+    double SurfaceZ(const FVector& World) const { return genfield::surfaceHeight(Field, World.X, World.Y); }
+    uint64 Checksum() const { return BuiltChecksum; }
+
+    // Runs on this peer once the ground and its collision exist, or at once if they already do.
+    void WhenBuilt(TFunction<void(AGenerationField&)> Callback);
+
+private:
+    UPROPERTY(ReplicatedUsing = OnRep_Definition)
+    uint32 Seed = 73;
+
+    UPROPERTY(ReplicatedUsing = OnRep_Definition)
+    uint8 Preset = uint8(genfield::Preset::Hill);
+
+    UPROPERTY(ReplicatedUsing = OnRep_Definition)
+    FIntPoint Patches = FIntPoint(2, 1);
+
+    UPROPERTY()
+    TObjectPtr<UProceduralMeshComponent> Ground;
+
+    UFUNCTION()
+    void OnRep_Definition();
+
+    void Rebuild();
+
+    genfield::Field Field;
+    bool bBuilt = false;
+    uint64 BuiltChecksum = 0;
+    TArray<TFunction<void(AGenerationField&)>> Waiting;
+};
+
+// Opt-in: -PastureFeatures=GenerationField on the server and every client.
+UCLASS()
+class UGenerationFieldFeature : public UPastureFeature
+{
+    GENERATED_BODY()
+public:
+    virtual void OnWorldBeginPlay(UWorld& World) override;
+};
