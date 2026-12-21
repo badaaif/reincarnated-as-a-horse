@@ -18,21 +18,39 @@ AHorseRunner* WoodlandProbePeer(UWorld* World, const AHorseRunner& Self)
 }
 
 constexpr double WoodlandProbeEndU = 1650; // Past the gateway, on the hill.
+// An old fir's trunk is about 34 cm in radius; a horse whose centre comes this close went into it.
+constexpr double WoodlandProbeInsideTrunk = 30;
+// Stopped against a fir: within this distance of its centre, below this speed, for this long.
+constexpr double WoodlandProbeNearFir = 300, WoodlandProbeStillSpeed = 40, WoodlandProbeStillSeconds = 1;
 } // namespace
 
-void UWoodlandCoverProbe::Track(const AWoodlandCover& Woods, const AHorseRunner& Horse)
+bool UWoodlandCoverProbe::Track(const AWoodlandCover& Woods, const AHorseRunner& Horse, float DeltaTime)
 {
     const FVector At = Horse.GetActorLocation();
+    const double Speed = Horse.GetVelocity().Size2D();
     const TArray<FVector>& Firs = Woods.LandmarkLocations();
+    bool bNearFir = false;
     for (int32 I = 0; I < Firs.Num(); ++I)
     {
         // Passing a fir: crossing the line through its trunk, within 6 m of it to the side.
         if (PreviousX < Firs[I].X && At.X >= Firs[I].X && FMath::Abs(At.Y - Firs[I].Y) < 600)
             Passed.AddUnique(Woods.LandmarkIds()[I]);
         if (FMath::Abs(At.X - Firs[I].X) < 250)
-            SlowestInGap = FMath::Min(SlowestInGap, double(Horse.GetVelocity().Size2D()));
+            SlowestInGap = FMath::Min(SlowestInGap, Speed);
+        const double Distance = FVector::Dist2D(At, Firs[I]);
+        ClosestToFir = FMath::Min(ClosestToFir, Distance);
+        bNearFir |= Distance < WoodlandProbeNearFir;
     }
     PreviousX = At.X;
+    if (ClosestToFir < WoodlandProbeInsideTrunk)
+    {
+        Fail(FString::Printf(TEXT("%s came %.0f cm from an old fir's centre: its trunk did not block"), *Horse.GetName(), ClosestToFir));
+        return false;
+    }
+    // Only after the gallop through the gap: the ride back is the one that should end at a trunk.
+    StillSeconds = bDone || ThroughTheGap() ? (bNearFir && Speed < WoodlandProbeStillSpeed ? StillSeconds + DeltaTime : 0) : 0;
+    bStoppedAtFir |= StillSeconds >= WoodlandProbeStillSeconds;
+    return true;
 }
 
 void UWoodlandCoverProbe::Drive(AHorseRunner& Self, float DeltaTime)
@@ -59,7 +77,8 @@ void UWoodlandCoverProbe::Drive(AHorseRunner& Self, float DeltaTime)
         Lane = Mine->GetPlayerId() < Theirs->GetPlayerId() ? -60 : 60;
         Self.RequestGait(EHorseGait::Gallop);
     }
-    Track(*Woods, Self);
+    if (!Track(*Woods, Self, DeltaTime))
+        return;
     if (!bDone && U >= WoodlandProbeEndU)
     {
         bDone = true;
@@ -71,21 +90,37 @@ void UWoodlandCoverProbe::Drive(AHorseRunner& Self, float DeltaTime)
             return Fail(FString::Printf(TEXT("passed %d of the two old firs"), Passed.Num()));
         if (SlowestInGap < 0.6 * AHorseRunner::GaitSpeed(EHorseGait::Gallop))
             return Fail(FString::Printf(TEXT("slowed to %.0f cm/s between the firs"), SlowestInGap));
+        // Turn back into the old fir on this rider's side of the path, so the two never collide.
+        const TArray<FVector>& Firs = Woods->LandmarkLocations();
+        for (int32 I = 0; I < Firs.Num(); ++I)
+        {
+            const double FirU = Firs[I].X - Layout.originX, FirV = Firs[I].Y - Layout.originY;
+            if ((FirV - genfield::detail::pathCentre(Layout, FirU)) * Lane > 0)
+                TargetFir = I;
+        }
+        if (TargetFir == INDEX_NONE)
+            return Fail(TEXT("no old fir on this rider's side of the path"));
+        Self.RequestGait(EHorseGait::Trot);
     }
-    if (bDone)
+    if (!bDone)
+        Self.AddMovementInput(FVector(250, genfield::detail::pathCentre(Layout, U) + Lane - V, 0).GetSafeNormal());
+    else if (!bStoppedAtFir)
+        // Keep pushing into the trunk: only its collision can hold the horse back.
+        Self.AddMovementInput((Woods->LandmarkLocations()[TargetFir] - Self.GetActorLocation()).GetSafeNormal2D());
+    else
     {
         const auto* Watcher = Peer->FindComponentByClass<UWoodlandCoverProbe>();
-        if (Watcher && Watcher->ThroughTheGap())
-            return Pass(FString::Printf(TEXT("both riders went between the old firs; %d solid trunks and logs"), Woods->SolidCount()));
+        if (Watcher && Watcher->ThroughTheGap() && Watcher->StoppedAtFir())
+            return Pass(FString::Printf(TEXT("both riders went between the old firs and stopped against one, closest %.0f cm from its centre; %d solid trunks and logs"),
+                                        ClosestToFir, Woods->SolidCount()));
     }
-    else
-        Self.AddMovementInput(FVector(250, genfield::detail::pathCentre(Layout, U) + Lane - V, 0).GetSafeNormal());
-    if (Elapsed > 45)
-        Fail(FString::Printf(TEXT("at field (%.0f, %.0f) after %.0f s, passed %d firs"), U, V, Elapsed, Passed.Num()));
+    if (Elapsed > 70)
+        Fail(FString::Printf(TEXT("at field (%.0f, %.0f) after %.0f s, passed %d firs, %s at a fir"), U, V, Elapsed, Passed.Num(),
+                             bStoppedAtFir ? TEXT("stopped") : TEXT("not stopped")));
 }
 
 void UWoodlandCoverProbe::Watch(AHorseRunner& Peer, float DeltaTime)
 {
     if (const auto* Woods = AWoodlandCover::Find(GetWorld()); Woods && Woods->IsBuilt())
-        Track(*Woods, Peer);
+        Track(*Woods, Peer, DeltaTime);
 }

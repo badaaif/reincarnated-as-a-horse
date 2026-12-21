@@ -59,7 +59,10 @@ AWoodlandCover::AWoodlandCover()
     bAlwaysRelevant = true;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickInterval = 0.25f;
-    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Origin")));
+    // Static, like the trunks attached to it: the woodland never moves once spawned.
+    USceneComponent* Origin = CreateDefaultSubobject<USceneComponent>(TEXT("Origin"));
+    Origin->SetMobility(EComponentMobility::Static);
+    SetRootComponent(Origin);
 }
 
 void AWoodlandCover::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -95,30 +98,40 @@ void AWoodlandCover::Tick(float DeltaSeconds)
     }
 }
 
-void AWoodlandCover::AddSolid(const woods::Footprint& F)
+void AWoodlandCover::AddSolid(const woods::Item& Item)
 {
+    const woods::Footprint& F = Item.footprint;
+    // Named from the item id, so every peer creates the same component path and a horse standing on
+    // a log or stump resolves the same movement base on the server and on clients.
+    const FName Name(*FString::Printf(TEXT("WoodsSolid_%016llx"), Item.id));
     UShapeComponent* Shape = nullptr;
     if (F.solid == woods::Solid::Capsule)
     {
-        auto* Capsule = NewObject<UCapsuleComponent>(this);
+        auto* Capsule = NewObject<UCapsuleComponent>(this, Name);
         Capsule->InitCapsuleSize(F.radius, F.halfHeight);
         Capsule->SetRelativeLocation(FVector(F.x, F.y, F.z));
         Shape = Capsule;
     }
     else if (F.solid == woods::Solid::Box)
     {
-        auto* Box = NewObject<UBoxComponent>(this);
+        auto* Box = NewObject<UBoxComponent>(this, Name);
         Box->InitBoxExtent(FVector(F.halfLength, F.radius, F.radius));
         Box->SetRelativeLocationAndRotation(FVector(F.x, F.y, F.z), FRotator(0, F.yaw, 0));
         Shape = Box;
     }
     if (!Shape)
         return;
+    Shape->SetMobility(EComponentMobility::Static);
     Shape->SetupAttachment(GetRootComponent());
     Shape->SetCollisionProfileName(TEXT("BlockAll"));
+    Shape->SetGenerateOverlapEvents(false);
     // Let the gameplay camera pass trunks instead of snapping in front of the horse.
     Shape->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+    // A horse steps over a low log, but never perches on a stump.
+    if (Item.kind == woods::Stump)
+        Shape->CanCharacterStepUpOn = ECB_No;
     Shape->SetHiddenInGame(true);
+    Shape->SetNetAddressable();
     Shape->RegisterComponent();
     Solids.Add(Shape);
 }
@@ -164,11 +177,19 @@ void AWoodlandCover::Build(AGenerationField& Field)
             for (const woods::Item& Item : Woods.items)
                 Items.Add(Item);
         }
+    // The digest covers what a horse can meet: each item's id and kind and its solid footprint,
+    // rounded to whole millimetres, so peers that disagree on any trunk or log disagree here.
     uint64 Digest = genfield::mix(uint64(Items.Num()));
+    const auto Mm = [](float Value) { return uint64(int64(FMath::RoundToDouble(double(Value) * 10))); };
     for (const woods::Item& Item : Items)
     {
+        const woods::Footprint& F = Item.footprint;
         Digest = genfield::mix(Digest ^ Item.id);
-        AddSolid(Item.footprint); // Server and clients alike: the horse must meet the same trunks.
+        Digest = genfield::mix(Digest ^ (uint64(Item.kind) << 8 | uint64(F.solid)));
+        if (F.solid != woods::Solid::None)
+            for (const float Value : {F.x, F.y, F.z, F.radius, F.halfHeight, F.halfLength, F.yaw})
+                Digest = genfield::mix(Digest ^ Mm(Value));
+        AddSolid(Item); // Server and clients alike: the horse must meet the same trunks.
         if (Item.kind == woods::OldFir)
         {
             Landmarks.Add(Item.id);
@@ -223,12 +244,23 @@ void AWoodlandCover::Build(AGenerationField& Field)
                     Crowns.Emplace(FQuat::Identity, Base + FVector(0, 0, (S.crownBase + (S.height - S.crownBase) / 2) * Scale),
                                    FVector(2 * S.crownRadius * Scale / 100, 2 * S.crownRadius * Scale / 100, (S.height - S.crownBase) * Scale / 100));
             }
+            // The same shadow rule as the imported meshes: understory and stumps cast none.
+            const bool bShadow = K < woods::Shrub || K == woods::FallenLog;
             if (!Trunks.IsEmpty() && Cylinder)
-                Batch(Cylinder, Cull, &Bark)->AddInstances(Trunks, false, true);
+            {
+                auto* Instances = Batch(Cylinder, Cull, &Bark);
+                Instances->SetCastShadow(bShadow);
+                Instances->AddInstances(Trunks, false, true);
+            }
             if (!Crowns.IsEmpty() && Cone)
-                Batch(Cone, Cull, K <= woods::LeaningFir ? &Fir : &Leaf)->AddInstances(Crowns, false, true);
+            {
+                auto* Instances = Batch(Cone, Cull, K <= woods::LeaningFir ? &Fir : &Leaf);
+                Instances->SetCastShadow(bShadow);
+                Instances->AddInstances(Crowns, false, true);
+            }
         }
     }
+    Digest = genfield::mix(Digest ^ uint64(Solids.Num()));
     bBuilt = true;
     FString Ids;
     for (uint64 Id : Landmarks)

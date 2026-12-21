@@ -34,6 +34,31 @@ bool FWoodlandCoverStable::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWoodlandCoverDensity, "HorseGame.WoodlandCover.PresetsControlDensity",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FWoodlandCoverDensity::RunTest(const FString& Parameters)
+{
+    // A candidate yields only to trees that stand, so the grove grows more trees than the open pair.
+    int32 Open = 0, Grove = 0;
+    for (uint64 Seed = 0; Seed < 6; ++Seed)
+    {
+        genfield::Field Field;
+        Field.seed = Seed;
+        Field.layout.patchesY = 2;
+        for (int32 Index = 0; Index < 4; ++Index)
+        {
+            const genfield::PatchId Patch{Index % 2, Index / 2};
+            for (const woods::Item& Item : woods::plan(Field, woods::openPair(), Patch).items)
+                Open += Item.kind < woods::kTreeKinds && Item.kind != woods::OldFir && Item.footprint.solid != woods::Solid::None;
+            for (const woods::Item& Item : woods::plan(Field, woods::grove(), Patch).items)
+                Grove += Item.kind < woods::kTreeKinds && Item.kind != woods::OldFir && Item.footprint.solid != woods::Solid::None;
+        }
+    }
+    TestTrue(FString::Printf(TEXT("Grove %d trees against open pair %d"), Grove, Open), Grove > Open);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWoodlandCoverFlags, "HorseGame.WoodlandCover.MeshesAndFlags",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
