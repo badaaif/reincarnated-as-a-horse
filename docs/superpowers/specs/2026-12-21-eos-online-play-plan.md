@@ -98,7 +98,7 @@ The slice guide makes this its own PR because it touches shared files.
   No IDs or secrets go in git.
 - **`Tools/server.sh`:**
   - New subcommand: `host`, which starts a listen server for a rendered player.
-  - When `.env.eos` exists, `join` and `host` pass `-ini:Engine:[OnlineServices.EOS]:ProductId=…` and the other keys.
+  - With all six local settings, the game launchers use a gitignored HorseEOS config profile. No credential values appear in the command line.
   - Without `.env.eos`, nothing changes.
 - **`HorseGame.Build.cs`:** add `OnlineServicesInterface`, `OnlineServicesCommon` and `EOSShared`, plus `EOSSDK` for `EOS_Connect_CreateDeviceId`.
 - **Check:** `./Tools/verify.sh --cold` stays green, and the existing IP probes still pass. That proves the fallback driver works.
