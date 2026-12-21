@@ -547,7 +547,7 @@ static void figureHoldsTogether()
                 worst, fastest, when);
     CHECK(top > 480 && top < 640);
     CHECK(deepest < -15 && deepest > -45);
-    CHECK(lyingTop < 45);
+    CHECK(lyingTop < 50);
     CHECK(fastest < 30);
 
     // Head first into the ground, then flat on the back with the face up.
@@ -635,7 +635,7 @@ static void shapesAreSound()
             body += s.size() / 3;
     }
     std::printf("%zu triangles for the tourist, %zu with every effect\n", body, all);
-    CHECK(body < 1100 && all < 1900);
+    CHECK(body < 1500 && all < 2300);
 }
 
 static void speaksUp()

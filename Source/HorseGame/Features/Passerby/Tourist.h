@@ -317,13 +317,14 @@ inline Body figure(const Look& look)
             b[Phone] = {true, from + to * fall + Vec{0, 0, 4 * 150 * fall * (1 - fall) - 118 * fall}, about(unit({1, 2, 0}), 900 * fall), 1};
             b[Phone].shown = b[Phone].at.z > 2;
         }
-        // The hat takes its time. It settles on its owner's belly and is worn again on the way up.
+        // The hat shoots up, clear of what the horse has to say, and waits there. Then it takes its
+        // time, settles on its owner's belly and is worn again on the way up.
         const Placed worn = b[Hat];
         const double h = t - .03, off = smooth(h / .12);
         const double settle = smooth((t - kLanded - kPlanted) / .9), home = smooth((t - kToppled - kLie) / (kRise * .45));
         const Vec start = look.strike + Vec{0, 0, kStanding + kSpine};
-        const Vec air = flat(start) * (1 - smooth(h / 2.6)) + Vec{8 * moves::wave(t, .5), 26 * moves::wave(t, .62), 0} +
-                        Vec{0, 0, start.z + (170 + 60 - start.z) * smooth(h / .8) + 60 * smooth(h / .5) * smooth((2.4 - h) / 1.6)};
+        const Vec air = flat(start) * (1 - smooth(h / 1.5)) + Vec{8 * moves::wave(t, .5), 26 * moves::wave(t, .62), 0} +
+                        Vec{0, 0, start.z + (520 - start.z) * smooth(h / .55) - (520 - 230) * smooth((h - 2) / 1.1)};
         const Vec belly = b[Torso].at + b[Torso].turn.turn({14, 0, 18}) - Vec{0, 0, 21};
         const Quat lazy = about({0, 0, 1}, 200 * std::min(t, kToppled)) * about({1, 0, 0}, 16 * moves::wave(t, .62, .2) * (1 - settle));
         const Vec loose = air + (belly - air) * settle;
@@ -361,21 +362,52 @@ struct Oval
     Vec middle;
     double x, y; // radii
 };
-// A flat-shaded tube between two level ovals, closed at both ends.
-inline void limb(Shape& s, Oval low, Oval high, int sides, Paint colour, double turn = 0)
+// A flat-shaded body through level ovals from the bottom up, closed at both ends.
+inline void loft(Shape& s, const std::vector<Oval>& rings, int sides, Paint colour, double turn = 0)
 {
-    const Vec inside = (low.middle + high.middle) * .5;
     auto edge = [&](const Oval& o, int i) {
         const double a = (turn + 360. * i / sides) * 3.14159265358979 / 180;
         return o.middle + Vec{o.x * std::cos(a), o.y * std::sin(a), 0};
     };
-    for (int i = 0; i < sides; ++i)
+    for (size_t k = 0; k + 1 < rings.size(); ++k)
     {
-        const Vec p = edge(low, i), q = edge(low, i + 1), r = edge(high, i), t = edge(high, i + 1);
-        outward(s, p, q, t, inside, colour);
-        outward(s, p, t, r, inside, colour);
-        outward(s, low.middle, p, q, inside, colour);
-        outward(s, high.middle, r, t, inside, colour);
+        const Oval &low = rings[k], &high = rings[k + 1];
+        const Vec inside = (low.middle + high.middle) * .5;
+        for (int i = 0; i < sides; ++i)
+        {
+            const Vec p = edge(low, i), q = edge(low, i + 1), r = edge(high, i), t = edge(high, i + 1);
+            outward(s, p, q, t, inside, colour);
+            outward(s, p, t, r, inside, colour);
+            if (k == 0)
+                outward(s, low.middle, p, q, inside, colour);
+            if (k + 2 == rings.size())
+                outward(s, high.middle, r, t, inside, colour);
+        }
+    }
+}
+inline void limb(Shape& s, Oval low, Oval high, int sides, Paint colour, double turn = 0) { loft(s, {low, high}, sides, colour, turn); }
+// A five-petalled flower printed on the side of a loft with eight sides turned by 22.5 degrees.
+// Side 7 faces forward and 3 faces back.
+inline void flower(Shape& s, const Oval& low, const Oval& high, int side, double radius, Paint petal, Paint heart)
+{
+    const double a = (45. * side + 45) * 3.14159265358979 / 180, half = std::cos(3.14159265358979 / 8);
+    auto edge = [&](const Oval& o) { return o.middle + Vec{o.x * std::cos(a) * half, o.y * std::sin(a) * half, 0}; };
+    const Vec across{-low.x * std::sin(a), low.y * std::cos(a), 0};
+    const Vec u = unit(across), up = unit(edge(high) - edge(low));
+    Vec out = unit(cross(u, up));
+    if (dot(out, Vec{std::cos(a), std::sin(a), 0}) < 0)
+        out = out * -1;
+    const Vec m = (edge(low) + edge(high)) * .5 + out * .35;
+    auto at = [&](double r, double degrees, double lift) {
+        const double b = degrees * 3.14159265358979 / 180;
+        return m + u * (r * std::cos(b)) + cross(out, u) * (r * std::sin(b)) + out * lift;
+    };
+    for (int i = 0; i < 5; ++i)
+    {
+        const double b = 72. * i + 23 * side;
+        outward(s, m, at(radius * .8, b - 27, 0), at(radius, b, 0), m - out * 9, petal);
+        outward(s, m, at(radius, b, 0), at(radius * .8, b + 27, 0), m - out * 9, petal);
+        outward(s, m + out * .5, at(radius * .34, b - 36, .4), at(radius * .34, b + 36, .4), m - out * 9, heart);
     }
 }
 inline void block(Shape& s, Vec middle, Vec half, Paint colour)
@@ -407,30 +439,40 @@ inline void gem(Shape& s, Vec middle, double wide, double tall, Paint colour)
 inline Shape shape(Part part)
 {
     using namespace shapes;
-    const Paint skin = paint(0xf0b98a), shirt = paint(0xe8553f), petal = paint(0xffe9b8), shorts = paint(0xd9c08a);
+    const Paint skin = paint(0xf0b98a), burnt = paint(0xe08a68), shirt = paint(0xe8553f), petal = paint(0xffe9b8), shorts = paint(0xd9c08a);
     const Paint sock = paint(0xfaf6ea), sandal = paint(0x7a4527), hair = paint(0x5b3521), straw = paint(0xf0d48a), dark = paint(0x1d1a1c);
     Shape s;
     switch (part)
     {
     case Torso:
-        limb(s, {{0, 0, -9}, 13, 17}, {{0, 0, 5}, 14, 17.5}, 8, shorts, 22.5);
-        limb(s, {{0, 0, 3}, 15.5, 18.5}, {{1, 0, 26}, 14, 18}, 8, shirt, 22.5);
-        limb(s, {{1, 0, 26}, 14, 18}, {{0, 0, 47}, 9, 21}, 8, shirt, 22.5);
-        limb(s, {{0, 0, 45}, 5.5, 5.5}, {{0, 0, 53}, 5, 5}, 6, skin);
-        // Big flowers on a holiday shirt, and a bumbag.
-        for (const Vec& f : {Vec{14.5, -8, 34}, Vec{15.5, 7, 21}, Vec{15, -7, 10}, Vec{-12.5, 6, 33}, Vec{-13.5, -7, 18}})
-            gem(s, f, 3.6, 4.2, petal);
-        limb(s, {{0, 0, 1}, 16.5, 19.5}, {{0, 0, 5}, 16.5, 19.5}, 8, dark, 22.5);
-        block(s, {18, 0, 2}, {4, 8.5, 5}, paint(0x1f8f95));
-        block(s, {22.3, 0, 4}, {.4, 6.5, .7}, petal);
+    {
+        // Sloping shoulders over a well-fed middle, in a holiday shirt with a bumbag.
+        const std::vector<Oval> cloth{{{.5, 0, 2}, 15, 18.5}, {{3, 0, 14}, 18.5, 20}, {{1.5, 0, 30}, 15, 19.5},
+                                      {{0, 0, 42}, 11.5, 20.5}, {{-1, 0, 48}, 8.5, 15}, {{-1, 0, 51.5}, 6, 7}};
+        limb(s, {{0, 0, -9}, 13, 17}, {{0, 0, 5}, 14.5, 18}, 8, shorts, 22.5);
+        loft(s, cloth, 8, shirt, 22.5);
+        limb(s, {{-.5, 0, 47}, 5.2, 5.2}, {{0, 0, 54}, 5, 5}, 6, skin);
+        const Paint heart = paint(0xffc62e);
+        flower(s, cloth[1], cloth[2], 0, 7, petal, heart);
+        flower(s, cloth[2], cloth[3], 6, 5, petal, heart);
+        flower(s, cloth[0], cloth[1], 6, 5.6, petal, heart);
+        flower(s, cloth[1], cloth[2], 3, 7.2, petal, heart);
+        flower(s, cloth[2], cloth[3], 4, 5, petal, heart);
+        flower(s, cloth[0], cloth[1], 2, 5.6, petal, heart);
+        limb(s, {{.5, 0, 0}, 16.4, 19.6}, {{.8, 0, 4}, 17, 19.8}, 8, dark, 22.5);
+        block(s, {19.5, 0, 1}, {4, 8.5, 5}, paint(0x1f8f95));
+        block(s, {23.8, 0, 3}, {.4, 6.5, .7}, petal);
         break;
+    }
     case Head:
-        limb(s, {{1, 0, 2}, 9, 8.5}, {{1, 0, 12}, 12.5, 11.5}, 8, skin, 22.5);
-        limb(s, {{1, 0, 12}, 12.5, 11.5}, {{0, 0, 26}, 11, 10.5}, 8, skin, 22.5);
-        limb(s, {{-3, 0, 12}, 11.5, 12.6}, {{-2, 0, 25}, 11.5, 12}, 8, hair, 22.5);
-        spike(s, {11, 0, 13.5}, {20, 0, 12.5}, 4, paint(0xe59a73)); // a proud nose
-        spike(s, {12, 1, 9}, {12, 11, 7.6}, 2.6, hair); // and moustache
-        spike(s, {12, -1, 9}, {12, -11, 7.6}, 2.6, hair);
+        loft(s, {{{3, 0, -1}, 6, 5.5}, {{1.8, 0, 5}, 10.5, 9.8}, {{1, 0, 14}, 12.3, 11.6}, {{0, 0, 27}, 10.5, 10}}, 8, skin, 22.5);
+        limb(s, {{-3, 0, 10}, 11.2, 12.3}, {{-2, 0, 25}, 11.5, 12}, 8, hair, 22.5);
+        for (double y : {-12.4, 12.4})
+            block(s, {0, y, 13}, {1.8, 1.5, 2.8}, skin); // ears
+        limb(s, {{14.5, 0, 9.5}, 3.2, 3}, {{12.4, 0, 17}, 1.4, 1.6}, 6, burnt); // a nose that has caught the sun
+        block(s, {13.6, 0, 8.2}, {1.3, 3.4, 1.7}, hair); // a proud moustache
+        for (double y : {-1., 1.})
+            spike(s, {13, 3 * y, 8.2}, {11.4, 11.5 * y, 4.6}, 2.7, hair);
         break;
     case Hat:
         limb(s, {{0, 0, 22}, 23, 22}, {{0, 0, 23.5}, 21, 20}, 10, straw);
@@ -439,14 +481,23 @@ inline Shape shape(Part part)
         break;
     case UpperArmL:
     case UpperArmR:
-        limb(s, {{0, 0, -15}, 7.2, 7.2}, {{0, 0, 3}, 6.5, 6.5}, 6, shirt);
+    {
+        // The sleeve rounds over the shoulder and into the shirt.
+        const double in = part == UpperArmL ? 1 : -1;
         limb(s, {{0, 0, -kUpperArm - 2}, 4, 4}, {{0, 0, -14}, 4.4, 4.4}, 6, skin);
+        loft(s, {{{0, 0, -16}, 7.2, 7}, {{0, 1 * in, -4}, 6.8, 6.6}, {{0, 3 * in, 1.5}, 5.6, 5.2}, {{0, 5 * in, 3.5}, 2.4, 2.4}}, 6, shirt);
         break;
+    }
     case ForearmL:
     case ForearmR:
-        limb(s, {{0, 0, -kForearm + 7}, 3.2, 3.2}, {{0, 0, 2}, 4, 4}, 6, skin);
-        limb(s, {{1, 0, -kForearm - 3}, 3.4, 4.2}, {{0, 0, -kForearm + 8}, 3.6, 4.4}, 6, skin);
+    {
+        const double thumb = part == ForearmL ? 1 : -1; // towards the other hand
+        constexpr double w = -kForearm; // the wrist is a little above
+        loft(s, {{{0, 0, w + 5}, 2.9, 2.9}, {{0, 0, -10}, 4.1, 4.1}, {{0, 0, 2}, 3.9, 3.9}}, 6, skin);
+        loft(s, {{{1.8, 0, w - 8.5}, 1.3, 2.8}, {{1.4, 0, w - 5}, 2.2, 4.3}, {{1, 0, w}, 2.8, 4.7}, {{.4, 0, w + 6}, 2.5, 3}}, 6, skin);
+        limb(s, {{6.4, 2.6 * thumb, w - 4}, 1.2, 1.3}, {{2.4, 3.6 * thumb, w + 3}, 1.7, 1.6}, 5, skin);
         break;
+    }
     case ThighL:
     case ThighR:
         limb(s, {{0, 0, -30}, 9.5, 9.2}, {{0, 0, 4}, 9.5, 8.8}, 6, shorts);
@@ -461,18 +512,27 @@ inline Shape shape(Part part)
         block(s, {9, 0, -kShin + 4.4}, {2, 4.7, 2.6}, sandal);
         break;
     case Phone:
-        block(s, {4, 0, -2}, {.8, 4.4, 8}, dark);
-        block(s, {4.9, 0, -2}, {.3, 3.8, 7}, paint(0x9fe8ff)); // the screen faces its owner
+        // Held between the fingers and the thumb.
+        block(s, {2.8, 0, -6}, {.8, 4.4, 8}, dark);
+        block(s, {3.7, 0, -6}, {.3, 3.8, 7}, paint(0x9fe8ff)); // the screen faces its owner
         break;
     case Eyes:
-        for (double y : {-4.6, 4.6})
-            block(s, {12.4, y, 17}, {.9, 1.5, 2.2}, dark);
+        for (double y : {-4.8, 4.8})
+        {
+            block(s, {11.8, y, 17}, {.8, 2.3, 2.3}, sock);
+            block(s, {12.6, y * .9, 16.6}, {.4, 1.2, 1.6}, dark);
+            block(s, {12.5, y, 18.7}, {.6, 2.5, .8}, burnt); // unimpressed
+            block(s, {12, y, 21}, {.9, 3, .8}, hair);
+        }
         break;
     case DizzyEyes:
         for (double y : {-4.8, 4.8})
+        {
             for (double k : {-1., 1.})
                 for (int i = -2; i <= 2; ++i)
-                    block(s, {12.8, y + i * 1.5, 17 + k * i * 1.5}, {.8, .9, .9}, dark);
+                    block(s, {12.6, y + i * 1.5, 16.5 + k * i * 1.5}, {.8, .9, .9}, dark);
+            block(s, {12, y, 22.5}, {.9, 3, .8}, hair);
+        }
         break;
     case Stars:
         for (int i = 0; i < 4; ++i)

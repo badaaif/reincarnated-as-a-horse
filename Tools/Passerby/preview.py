@@ -165,8 +165,12 @@ for who, colour in (("tourist", (1, 1, 1)), ("rider", (1, 0.62, 0.12))):
     curve = bpy.data.curves.new(who, "FONT")
     curve.align_x, curve.align_y = "CENTER", "BOTTOM"
     curve.materials.append(plain(who, colour, 1.2))
-    words[who] = bpy.data.objects.new(who, curve)
-    scene.collection.objects.link(words[who])
+    shade = curve.copy()
+    shade.materials.clear()
+    shade.materials.append(plain(f"{who} shade", (0.009, 0.005, 0.004)))
+    words[who] = [bpy.data.objects.new(who, c) for c in (curve, shade)]
+    for obj in words[who]:
+        scene.collection.objects.link(obj)
 
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
@@ -216,11 +220,14 @@ for index in [int(a) for a in args] or range(len(frames)):
     camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
     camera.data.angle = math.radians(fov)
     places = {"tourist": tourist + Vector((0, 0, top / 100)), "rider": horse + Vector((0, 0, 3.3))}
-    for who, obj in words.items():
-        obj.hide_render = who not in frame
-        obj.data.body = frame.get(who, "")
-        obj.data.size = 0.36 if who == "rider" else 0.3
-        obj.location = places[who]
-        obj.rotation_euler = (math.pi / 2, 0, math.atan2(camera.location.y - obj.location.y, camera.location.x - obj.location.x) + math.pi / 2)
+    for who, pair in words.items():
+        for back, obj in enumerate(pair):
+            obj.hide_render = who not in frame
+            obj.data.body = frame.get(who, "")
+            obj.data.size = 0.36 if who == "rider" else 0.3
+            at = places[who]
+            obj.rotation_euler = (math.pi / 2, 0, math.atan2(camera.location.y - at.y, camera.location.x - at.x) + math.pi / 2)
+            # The dark copy sits just behind, as in Passerby.cpp.
+            obj.location = at + obj.rotation_euler.to_matrix() @ Vector((0.05 * back * obj.data.size, -0.05 * back * obj.data.size, -0.015 * back))
     scene.render.filepath = str(data / f"{view}-{index:03d}.png")
     bpy.ops.render.render(write_still=True)

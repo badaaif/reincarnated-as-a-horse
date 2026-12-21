@@ -161,16 +161,22 @@ void APasserby::Decide(double Now, const std::vector<passerby::Horse>& Horses)
 
 UTextRenderComponent* APasserby::MakeLine(AActor& Owner, float Size, const FColor& Colour)
 {
-    auto* Text = NewObject<UTextRenderComponent>(&Owner);
-    Text->SetupAttachment(Owner.GetRootComponent());
-    Text->SetHorizontalAlignment(EHTA_Center);
-    Text->SetVerticalAlignment(EVRTA_TextBottom);
-    Text->SetWorldSize(Size);
-    Text->SetTextRenderColor(Colour);
-    Text->SetCastShadow(false);
-    Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Text->SetVisibility(false);
-    Text->RegisterComponent();
+    auto Letters = [&Owner, Size](USceneComponent* Parent, const FColor& Ink) {
+        auto* Text = NewObject<UTextRenderComponent>(&Owner);
+        Text->SetupAttachment(Parent);
+        Text->SetHorizontalAlignment(EHTA_Center);
+        Text->SetVerticalAlignment(EVRTA_TextBottom);
+        Text->SetWorldSize(Size);
+        Text->SetTextRenderColor(Ink);
+        Text->SetCastShadow(false);
+        Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Text->SetVisibility(false);
+        Text->RegisterComponent();
+        return Text;
+    };
+    UTextRenderComponent* Text = Letters(Owner.GetRootComponent(), Colour);
+    // A dark copy just behind keeps the letters readable against the sky and the snow.
+    Letters(Text, FColor(24, 16, 14))->SetRelativeLocation(FVector(-1.5, .05 * Size, -.05 * Size));
     return Text;
 }
 
@@ -180,12 +186,17 @@ bool APasserby::ShowLine(UTextRenderComponent& Text, const char* Line)
     const auto* Camera = Viewer ? Viewer->PlayerCameraManager.Get() : nullptr;
     const bool bShow = Line && Camera && FVector::DistSquared(Camera->GetCameraLocation(), Text.GetComponentLocation()) < FMath::Square(CaptionRange);
     if (Text.IsVisible() != bShow)
-        Text.SetVisibility(bShow);
+        Text.SetVisibility(bShow, true);
     if (!bShow)
         return false;
     const FString Words = UTF8_TO_TCHAR(Line);
     if (Text.Text.ToString() != Words)
+    {
         Text.SetText(FText::FromString(Words));
+        for (USceneComponent* Child : Text.GetAttachChildren())
+            if (auto* Shade = Cast<UTextRenderComponent>(Child))
+                Shade->SetText(FText::FromString(Words));
+    }
     // Text faces its +X axis. Keep it upright and turned toward the camera.
     FRotator Face = (Camera->GetCameraLocation() - Text.GetComponentLocation()).Rotation();
     Face.Pitch = 0;
