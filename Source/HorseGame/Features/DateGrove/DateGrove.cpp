@@ -120,17 +120,23 @@ void ADateGrove::Build()
         AddSection(*Shapes, I + 1, dategrove::bunch(I), Paint);
     OnRep_Bunches();
 
-    Sign = NewObject<UTextRenderComponent>(this);
-    Sign->SetupAttachment(RootComponent);
-    Sign->SetRelativeLocation(FVector(0, 0, SignHeight));
-    Sign->SetHorizontalAlignment(EHTA_Center);
-    Sign->SetVerticalAlignment(EVRTA_TextBottom);
-    Sign->SetWorldSize(24);
-    Sign->SetTextRenderColor(FColor(255, 214, 140));
-    Sign->SetCastShadow(false);
-    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Sign->SetVisibility(false);
-    Sign->RegisterComponent();
+    auto Letters = [this](USceneComponent* Parent, const FVector& At, const FColor& Colour) {
+        auto* Text = NewObject<UTextRenderComponent>(this);
+        Text->SetupAttachment(Parent);
+        Text->SetRelativeLocation(At);
+        Text->SetHorizontalAlignment(EHTA_Center);
+        Text->SetVerticalAlignment(EVRTA_TextBottom);
+        Text->SetWorldSize(24);
+        Text->SetTextRenderColor(Colour);
+        Text->SetCastShadow(false);
+        Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Text->SetVisibility(false);
+        Text->RegisterComponent();
+        return Text;
+    };
+    Sign = Letters(RootComponent, FVector(0, 0, SignHeight), FColor(255, 214, 140));
+    // A dark copy just behind keeps the letters readable against the sky and the snow.
+    SignShade = Letters(Sign, FVector(-1.5, 1.2, -1.2), FColor(24, 16, 14));
 }
 
 void ADateGrove::OnRep_Bunches()
@@ -193,8 +199,11 @@ void ADateGrove::UpdateSign()
     if (SignText != Line)
     {
         SignText = Line;
-        Sign->SetText(FText::FromString(Line));
-        Sign->SetVisibility(!Line.IsEmpty());
+        for (UTextRenderComponent* Text : {Sign.Get(), SignShade.Get()})
+        {
+            Text->SetText(FText::FromString(Line));
+            Text->SetVisibility(!Line.IsEmpty());
+        }
     }
     if (Line.IsEmpty())
         return;
