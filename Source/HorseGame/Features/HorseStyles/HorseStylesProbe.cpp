@@ -1,11 +1,13 @@
 #include "Features/HorseStyles/HorseStylesProbe.h"
 #include "Features/HorseStyles/HorseLookComponent.h"
 #include "Features/HorseStyles/HorseStyles.h"
+#include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Pasture.h"
 
 FHorseLook UHorseLookProbe::Wanted()
 {
     FHorseLook Look;
+    Look.bClassic = true;
     Look.PastLife = 1; // ACCOUNTANT
     Look.Coat = 2;     // PALOMINO
     Look.Mane = 3;     // FLAXEN
@@ -21,7 +23,19 @@ void UHorseLookProbe::Drive(AHorseRunner& Self, float DeltaTime)
         return;
     bAsked = true;
     if (auto* Look = UHorseStylesFeature::LookOf(&Self))
+    {
+        FHorseLook Draft = Wanted();
+        Draft.bClassic = false;
+        Look->Preview(Draft);
+        auto* Mesh = Self.FindComponentByClass<UNaqeebMesh>();
+        const bool bBlended = Mesh && Look->IsCoatTinted() &&
+            Mesh->GetMaterial(Mesh->GetMaterialIndex(TEXT("Copper_bay"))) ==
+            Mesh->GetMaterial(Mesh->GetMaterialIndex(TEXT("Velvet")));
+        Look->EndPreview();
+        if (!bBlended)
+            return Fail(TEXT("Diorama coat and muzzle did not share the tinted material"));
         Look->Request(Wanted());
+    }
     else
         Fail(TEXT("own horse has no look component"));
 }
@@ -32,7 +46,9 @@ void UHorseLookProbe::Watch(AHorseRunner& Peer, float DeltaTime)
     const auto* Clothes = Peer.FindComponentByClass<UHorseWardrobe>();
     const uint16 Expected = HorseLook::OutfitOf(Wanted()); // crown and bell collar
     const bool bDressed = Clothes && Clothes->Wearing(Expected);
-    if (Look && Look->IsShowing(Wanted()) && bDressed && Look->IsCoatTinted() && Look->TagText() == TEXT("PROBE") &&
+    const auto* Mesh = Peer.FindComponentByClass<UNaqeebMesh>();
+    if (Mesh && Mesh->Feature && Mesh->GetSkeletalMeshAsset() == Mesh->Feature->ClassicModel.Get() &&
+        Look && Look->IsShowing(Wanted()) && bDressed && Look->IsCoatTinted() && Look->TagText() == TEXT("PROBE") &&
         Look->IsTagVisible())
     {
         Pass(TEXT("peer wears a palomino coat, crown and bell collar under a PROBE tag"));

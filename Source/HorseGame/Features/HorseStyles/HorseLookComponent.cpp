@@ -160,12 +160,25 @@ UHorseWardrobe* UHorseLookComponent::Wardrobe() const
 
 bool UHorseLookComponent::Paint(const FHorseLook& Next)
 {
-    if (!Body.IsValid())
+    auto* Naqeeb = GetOwner()->FindComponentByClass<UNaqeebMesh>();
+    if (!Naqeeb || !Naqeeb->Feature)
+        return false;
+    FString Why;
+    const FHorseLook Safe = HorseLook::Check(Next, Why) ? Next : FHorseLook();
+    USkeletalMesh* Model = Safe.bClassic ? Naqeeb->Feature->ClassicModel.Get() : Naqeeb->Feature->Model.Get();
+    if (!Model)
+        return false;
+    if (Body.Get() != Naqeeb || Naqeeb->GetSkeletalMeshAsset() != Model)
     {
-        auto* Naqeeb = GetOwner()->FindComponentByClass<UNaqeebMesh>();
-        if (!Naqeeb || !Naqeeb->GetSkeletalMeshAsset())
-            return false;
         Body = Naqeeb;
+        if (Naqeeb->GetSkeletalMeshAsset() != Model)
+        {
+            Naqeeb->EmptyOverrideMaterials();
+            Naqeeb->SetSkeletalMesh(Model, false);
+        }
+        Paints.Reset();
+        for (int32& Slot : Slots)
+            Slot = INDEX_NONE;
         // Find the slots by name so a reordered import still paints the right parts.
         const TCHAR* Keys[] = {TEXT("Copper"), TEXT("Espresso"), TEXT("Ivory"), TEXT("Velvet")};
         const TArray<FSkeletalMaterial>& Materials = Naqeeb->GetSkeletalMeshAsset()->GetMaterials();
@@ -178,14 +191,27 @@ bool UHorseLookComponent::Paint(const FHorseLook& Next)
                     Slots[K] = I;
         }
     }
-    FString Why;
-    const FHorseLook Safe = HorseLook::Check(Next, Why) ? Next : FHorseLook();
     const HorseLook::FCoat& Coat = HorseLook::Coats()[Safe.Coat];
     // Unchanged parts keep Naqeeb's imported materials, so the default look costs nothing extra.
-    Tint(Slots[0], Coat.Body, Safe.Coat == 0);
+    if (!Safe.bClassic && Safe.Coat != 0 && Slots[0] != INDEX_NONE && Slots[3] != INDEX_NONE)
+    {
+        // Both sides of the muzzle seam use the same gradient, even after a coat change.
+        TObjectPtr<UMaterialInstanceDynamic>& Bay = Paints.FindOrAdd(Slots[0]);
+        if (!Bay)
+            Bay = UMaterialInstanceDynamic::Create(Model->GetMaterials()[Slots[0]].MaterialInterface, this);
+        Bay->SetScalarParameterValue(TEXT("UseCoat"), 1.f);
+        Bay->SetVectorParameterValue(TEXT("CoatColor"), Coat.Body);
+        Bay->SetVectorParameterValue(TEXT("MuzzleColor"), Coat.Muzzle);
+        Body->SetMaterial(Slots[0], Bay);
+        Body->SetMaterial(Slots[3], Bay);
+    }
+    else
+    {
+        Tint(Slots[0], Coat.Body, Safe.Coat == 0);
+        Tint(Slots[3], Coat.Muzzle, Safe.Coat == 0);
+    }
     Tint(Slots[1], HorseLook::Manes()[Safe.Mane].Color, Safe.Mane == 0);
     Tint(Slots[2], HorseLook::MarkingColor(Safe), Safe.Markings == 0);
-    Tint(Slots[3], Coat.Muzzle, Safe.Coat == 0);
     Showing = Safe;
     bPainted = true;
     return true;

@@ -1,0 +1,105 @@
+// Debug readout and preview export for planet ground.
+//
+//   build/planet-ground sample [--seed 73] [--depth 4] [--step 240] [--at FACE U V] [X Y]
+//   build/planet-ground obj OUT.obj [same options]
+//
+// Without --at, the anchor is the temperate cell PlanetGround picks. X and Y are world cm on the
+// anchor's face; they default to the middle of the two patches. `obj` writes the generation field's
+// fixed test fixture and the planet patches 15 m beside it, each with its marker layer, in Blender
+// metres with Y flipped and the planet patches lowered to the fixture's height.
+#include "Features/PlanetGround/PlanetGround.h"
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+using namespace planetground;
+
+static void write(FILE* out, const genfield::Field& f, double dy, double dz, size_t& base)
+{
+    const genfield::Surface s = genfield::build(f, genfield::fixtureRegion(f));
+    const double ox = f.layout.originX, oy = f.layout.originY;
+    auto vertex = [&](double x, double y, double z, genfield::Rgb c) {
+        // Both fields are shown at the fixture's place: subtract each field's own origin.
+        std::fprintf(out, "v %.4f %.4f %.4f %.4f %.4f %.4f\n", (x - ox + 1000) / 100, -(y - oy + 100 + dy) / 100, (z + dz) / 100,
+                     c.r / 255.0, c.g / 255.0, c.b / 255.0);
+    };
+    for (const auto& v : s.vertices)
+        vertex(v.x, v.y, v.z, v.colour);
+    for (size_t t = 0; t < s.vertices.size(); t += 3)
+        std::fprintf(out, "f %zu %zu %zu\n", base + t + 1, base + t + 3, base + t + 2);
+    base += s.vertices.size();
+    const genfield::Layer markers{genfield::layerId("Markers"), 70};
+    for (int px = 0; px < f.layout.patchesX; ++px)
+        for (const auto& c : genfield::candidates(f, markers, {px, 0}).items)
+        {
+            const genfield::Rgb tint = px ? genfield::Rgb{60, 70, 140} : genfield::Rgb{150, 40, 40};
+            for (int k = 0; k < 8; ++k)
+                vertex(c.x + (k & 1 ? 6 : -6), c.y + (k & 2 ? 6 : -6), c.z + (k & 4 ? 12 : 0), tint);
+            const int quads[6][4] = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
+            for (auto& q : quads)
+                std::fprintf(out, "f %zu %zu %zu %zu\n", base + q[0] + 1, base + q[1] + 1, base + q[2] + 1, base + q[3] + 1);
+            base += 8;
+        }
+}
+
+int main(int argc, char** argv)
+{
+    uint32_t seed = 73;
+    int depth = 4, step = 240;
+    bool at = false;
+    Anchor anchor;
+    std::vector<std::string> args;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (!std::strcmp(argv[i], "--seed") && i + 1 < argc)
+            seed = uint32_t(std::strtoul(argv[++i], nullptr, 10));
+        else if (!std::strcmp(argv[i], "--depth") && i + 1 < argc)
+            depth = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--step") && i + 1 < argc)
+            step = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--at") && i + 3 < argc)
+            at = true, anchor = {std::atoi(argv[i + 1]), std::atof(argv[i + 2]), std::atof(argv[i + 3])}, i += 3;
+        else
+            args.push_back(argv[i]);
+    }
+    const Snapshot snap = simulate(seed, depth, step);
+    if (!at)
+        anchor = temperate(snap);
+    const Placed placed = place(snap, anchor);
+    if (!placed.ok())
+        return std::fprintf(stderr, "%s\n", placed.error.c_str()), 1;
+    const genfield::Field& f = placed.field;
+    if (!args.empty() && args[0] == "sample")
+    {
+        const double x = args.size() >= 3 ? std::stod(args[1]) : f.layout.originX + 1000;
+        const double y = args.size() >= 3 ? std::stod(args[2]) : f.layout.originY + 500;
+        const Readout r = static_cast<const Ground&>(*f.ground).readout(x, y);
+        const genfield::Sample s = genfield::sample(f, x, y);
+        std::printf("seed %u step %d face %d u %.7f v %.7f cell %d\n", seed, step, r.surface.face, r.surface.u, r.surface.v, r.cell);
+        std::printf("elevation %.1f m, temperature %.1f C, mean rain %.3f, soil %.2f, groundwater %.2f, plants %.2f, sediment %.1f\n",
+                    r.elevation, r.temperature, r.meanRain, r.soil, r.groundwater, r.plants, r.sediment);
+        std::printf("world Z %.1f cm (fine relief %.1f), normal %.3f %.3f %.3f, soil %.2f, wetness %.2f, exclusion %.2f\n", s.height, r.relief,
+                    s.nx, s.ny, s.nz, s.soil, s.wetness, s.exclusion);
+        return 0;
+    }
+    if (args.size() == 2 && args[0] == "obj")
+    {
+        FILE* out = std::fopen(args[1].c_str(), "w");
+        if (!out)
+            return std::fprintf(stderr, "cannot write %s\n", args[1].c_str()), 1;
+        size_t base = 0;
+        std::fprintf(out, "o Fixture\n");
+        write(out, genfield::Field{}, 0, 0, base);
+        const genfield::Surface s = genfield::build(f, genfield::fixtureRegion(f));
+        double low = 1e18;
+        for (double h : s.heights)
+            low = std::min(low, h);
+        std::fprintf(out, "o Planet\n");
+        write(out, f, 1500, f.layout.baseZ - low, base);
+        std::fclose(out);
+        std::printf("wrote %s: fixture and planet patches at face %d u %.5f v %.5f\n", args[1].c_str(), anchor.face, anchor.u, anchor.v);
+        return 0;
+    }
+    std::fprintf(stderr, "usage: planet-ground sample [X Y] | obj OUT.obj   [--seed N] [--depth N] [--step N] [--at FACE U V]\n");
+    return 2;
+}

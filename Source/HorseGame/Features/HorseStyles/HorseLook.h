@@ -16,6 +16,9 @@ struct FHorseLook
     UPROPERTY()
     uint8 Coat = 0;
 
+    UPROPERTY()
+    bool bClassic = false;
+
     // Mane, tail and lower legs share one paint, like the points of a bay.
     UPROPERTY()
     uint8 Mane = 0;
@@ -41,7 +44,7 @@ struct FHorseLook
 
     bool operator==(const FHorseLook& Other) const
     {
-        return PastLife == Other.PastLife && Coat == Other.Coat && Mane == Other.Mane && Markings == Other.Markings &&
+        return bClassic == Other.bClassic && PastLife == Other.PastLife && Coat == Other.Coat && Mane == Other.Mane && Markings == Other.Markings &&
                Head == Other.Head && Face == Other.Face && Neck == Other.Neck && Back == Other.Back &&
                Name.Equals(Other.Name, ESearchCase::CaseSensitive);
     }

@@ -36,11 +36,9 @@ Before changing gameplay code, read [Build a slice](docs/slices.md). Keep a slic
 
 ## Art direction
 
-Use **low-poly diorama** for the horse, other characters, props, and environments. Build miniature scenes with simple geometric forms, broad color areas, and soft lighting that separates overlapping shapes.
+Read [Art Direction](.agents/skills/art-direction/SKILL.md) before designing, implementing or reviewing **anything players see**, including procedural output, camera changes, animation, effects and UI. Open the relevant visual references before making choices. Compare the result in context, fix the weakest visible detail and check again.
 
-Use the existing Naqeeb model as a reference for equine proportions, rigging, and gait timing. Translate its anatomy into a few distinct planes and keep the mane, tail, and legs readable in silhouette.
-
-Review visual changes from the gameplay camera. At normal play size, the horse should stand out from the terrain, the path ahead should be clear, and players should be able to distinguish the walk, trot, and gallop.
+Keep one **low-poly diorama** world across every slice. Review world changes from the gameplay camera at normal play size. Keep the route clear and the rider’s silhouette and gait readable. For characters, creatures, rigs and wearables, also use [Character Art](.agents/skills/character-art/SKILL.md).
 
 ## Environment references
 

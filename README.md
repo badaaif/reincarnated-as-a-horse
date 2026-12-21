@@ -1,6 +1,6 @@
 # Reincarnated as a Horse
 
-An early Unreal Engine 5.9 game project featuring Naqeeb, a bay warmblood. The multiplayer arena uses Naqeeb’s low-poly skeletal mesh, four gaits and jump from the Blender diorama. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
+An early Unreal Engine 5.9 game project featuring Naqeeb, a bay warmblood. The multiplayer arena uses the [rigged bay horse](Art/RideNaqeeb/Naqeeb-Bay.blend) with Naqeeb’s four gaits and jump. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
 
 ## Build with friends
 
@@ -47,13 +47,22 @@ The default RideNaqeeb feature uses the assets in `Content/Features/RideNaqeeb`.
 
 Gaits crossfade over 0.3 s, and jumps over 0.12 s. Naqeeb leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes once when the horse stops. Changing gait at rest flicks the tail. A jump pressed up to 150 ms before touchdown is buffered. The chase camera lags slightly, widens at a gallop and dips on landing. Settings → Reduced Motion disables camera lag, widening and landing dip. A warm Fresnel overlay brightens Naqeeb's sunlit edges. `Tools/RideNaqeeb/rim.py` creates it with the same editor command as the import below.
 
-To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/naqeeb`.
+The playable [bay horse](Art/RideNaqeeb/Naqeeb-Bay.blend) uses the original 36-bone rig. The sculpt has a continuous body and legs, a shaped blaze, seven mane sections, a forelock and ten tail locks. The lit `BayPigment` material reads the mesh’s vertex colours. Six named material slots let the wardrobe change the coat, muzzle, markings and hair independently of the Classic model.
+
+To replace just the mesh, close the editor and run these commands from the project root. The FBX files go into `build/naqeeb`. Omit `-NaqeebMeshOnly` to import the five clips too. The importer reuses `BayPigment` or creates it on first import.
 
 ```sh
-blender -b Art/Naqeeb-Diorama.blend --python-exit-code 1 -P Tools/RideNaqeeb/export.py
+blender -b Art/RideNaqeeb/Naqeeb-Bay.blend --python-exit-code 1 -P Tools/check_diorama.py -P Tools/RideNaqeeb/export.py
 "${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine/Binaries/Linux/UnrealEditor-Cmd" \
   "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/RideNaqeeb/import_naqeeb.py" \
-  -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
+  -NaqeebMeshOnly -AllowCommandletRendering -RenderOffscreen -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
+```
+
+To check the bay against the complete wardrobe, run these commands separately from the export. The Blender check samples the body at 120 Hz, checks hoof contact and tests all twelve accessories on every frame of the five clips.
+
+```sh
+./Tools/HorseStyles/build.sh
+blender -b Art/RideNaqeeb/Naqeeb-Bay.blend --python-exit-code 1 -P Tools/check_diorama.py -P Tools/RideNaqeeb/check_bay.py
 ```
 
 ## Spin jump

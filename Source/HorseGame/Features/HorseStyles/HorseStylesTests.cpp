@@ -117,6 +117,7 @@ bool FHorseLookSaveRoundTrip::RunTest(const FString&)
     FRandomStream Dice(7);
     auto* Save = Cast<UHorseLookSave>(UGameplayStatics::CreateSaveGameObject(UHorseLookSave::StaticClass()));
     Save->Look = HorseLook::Random(Dice);
+    Save->Look.bClassic = true;
     TArray<uint8> Bytes;
     if (!TestTrue(TEXT("Saved"), UGameplayStatics::SaveGameToMemory(Save, Bytes)))
         return false;
@@ -174,6 +175,12 @@ bool FHorseLookPaint::RunTest(const FString&)
                                      (Slot.MaterialInterface && Slot.MaterialInterface->GetName().Contains(Key));
                           }));
     auto* Feature = NewObject<UHorseStylesFeature>(GetTransientPackage());
+    const auto* Classic = GetDefault<URideNaqeebFeature>()->ClassicModel.Get();
+    if (TestNotNull(TEXT("Classic model"), Classic))
+    {
+        TestTrue(TEXT("Distinct silhouettes"), Classic != Naqeeb);
+        TestTrue(TEXT("Same wardrobe rig"), Classic->GetSkeleton() == Naqeeb->GetSkeleton());
+    }
     TestNotNull(TEXT("Coat material"), Feature->CoatMaterial());
     return true;
 }

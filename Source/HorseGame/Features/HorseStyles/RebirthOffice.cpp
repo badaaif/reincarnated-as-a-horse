@@ -11,8 +11,8 @@ namespace RebirthOffice
 {
 const FLinearColor Lime(.63f, 1.f, .003f);
 const FLinearColor Dim(1, 1, 1, .62f);
-constexpr float Top = 208, Step = 48, Left = 48, Width = 540, RowHeight = 40, Values = 250;
-const TCHAR* Labels[] = {TEXT("PAST LIFE"), TEXT("NAME"),       TEXT("COAT"),        TEXT("MANE & LEGS"),
+constexpr float Top = 208, Step = 44, Left = 48, Width = 540, RowHeight = 40, Values = 250;
+const TCHAR* Labels[] = {TEXT("PAST LIFE"), TEXT("NAME"),       TEXT("MODEL"), TEXT("COAT"),        TEXT("MANE & LEGS"),
                          TEXT("MARKINGS"),  TEXT("HEAD"),       TEXT("FACE"),        TEXT("NECK"),
                          TEXT("BACK"),      TEXT("SURPRISE ME"), TEXT("STAMP & RIDE")};
 const TCHAR* NameQuips[] = {TEXT("A STRONG NAME. THE GOATS WILL RESPECT IT."), TEXT("THE OFFICE HAS FILED WORSE."),
@@ -88,6 +88,10 @@ void SRebirthOffice::Change(int32 Delta)
         Say(RebirthOffice::NameQuips[Suggestion % UE_ARRAY_COUNT(RebirthOffice::NameQuips)]);
         break;
     }
+    case Model:
+        Draft.bClassic = !Draft.bClassic;
+        Say(TEXT("SAME HORSE. NEW PORTRAIT."));
+        break;
     case Coat:
         Cycle(Draft.Coat, Coats().Num());
         // Each coat arrives with its usual mane. The next line can change it.
@@ -203,7 +207,7 @@ FReply SRebirthOffice::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
         else if (Selected == Stamp)
             StampIt();
         else if (Selected == Name)
-            Select(Coat);
+            Select(Model);
         else
             Change(1);
     }
@@ -318,6 +322,8 @@ FString SRebirthOffice::Value(ERow Row) const
         return PastLives()[Draft.PastLife].Name;
     case Name:
         return Draft.Name;
+    case Model:
+        return Draft.bClassic ? TEXT("CLASSIC") : TEXT("DIORAMA");
     case Coat:
         return Coats()[Draft.Coat].Name;
     case Mane:
