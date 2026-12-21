@@ -60,6 +60,15 @@ inline Quat between(Vec from, Vec to)
     return l < 1e-9 ? Quat{0, 0, 1, 0} : Quat{c.x / l, c.y / l, c.z / l, w / l};
 }
 
+// Part of the way from one turn to another, the short way round.
+inline Quat blend(Quat a, Quat b, double t)
+{
+    const double side = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -t : t;
+    const Quat q{a.x * (1 - t) + b.x * side, a.y * (1 - t) + b.y * side, a.z * (1 - t) + b.z * side, a.w * (1 - t) + b.w * side};
+    const double l = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    return l < 1e-9 ? b : Quat{q.x / l, q.y / l, q.z / l, q.w / l};
+}
+
 struct Joint
 {
     std::string name;
