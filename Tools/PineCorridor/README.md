@@ -68,13 +68,13 @@ That is 29 solids, digest `0bf181b93b7cf983`. Of the reeds, 24 line the stream (
 ## In the game
 
 ```bash
-EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord PineCorridor PineCorridorProbe   # EXTRA_ARGS needs #86
+EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord PineCorridor PineCorridorProbe
 ```
 
 `UPineCorridorFeature` works as follows:
 - **Every peer** registers the two presets with BiomeRecipes as indices 3 and 4.
-- **The server** computes the corridor's clearances from the same field and stream options, then spawns the biome actor with the blend and those clearances. Only the indices and clearances replicate.
-- **Exclusive:** use it instead of BiomeRecipes and the three cover slices, not beside them.
+- **The server** waits until StreamFord has carved its stream into the field, takes the corridor's clearances from that carved stream, then spawns the biome actor with the blend and those clearances. Only the indices and clearances replicate.
+- **Exclusive:** use it instead of BiomeRecipes and the three cover slices, not beside them. StreamBanks is an alternative for now: with both listed, the corridor logs an error and doesn't spawn, because two biomes would ignore each other's solids.
 
 `UPineCorridorProbe` has each rider:
 - check that its trunks match the server's;
