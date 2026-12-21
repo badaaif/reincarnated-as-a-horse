@@ -48,7 +48,7 @@ Build the scene into the arena. Pass the same features and scene flags to every 
 
 - **Opt-in flags.** Add `-MeadowReviewStage` on the server to place the first four horses in the lineup and dress them, and on each rendering client too. A rider's client restores its saved look on its first tick; for 10 s after dressing, the server puts the staged look back over it, and a client with the flag then asks for the staged look itself so its own screen shows it. Outfit changes in those 10 s are undone; afterwards the look is the rider's again. Add `-MeadowReviewCapture` on a rendering client for the capture framing. `-MeadowReviewBare` on every process builds only the ground, for the profile comparison.
 - **Normal play is untouched.** Without these flags, horses only take the review starts. Outfits stay whatever the player chooses, nothing is saved or read from a save, and no input is taken.
-- **Conflicting features.** Do not also list `GenerationField`, `BiomeRecipes`, `MeadowFarm`, `MeadowCover`, `RockCover` or `WoodlandCover`. MeadowReview spawns its own field, biome and farm, so it logs an error and stays off if they are listed.
+- **Conflicting features.** Do not also list `GenerationField`, `BiomeRecipes`, `MeadowFarm`, `MeadowCover`, `RockCover`, `WoodlandCover` or `Paddock`. MeadowReview spawns its own field, biome and farm, so it logs an error and stays off if they are listed. The [Paddock](../Paddock/README.md) builds the same scene for play through `MeadowReviewArt::SpawnScene`.
 
 ### Four-client ride and rejoin
 

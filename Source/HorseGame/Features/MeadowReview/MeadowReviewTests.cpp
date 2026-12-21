@@ -68,6 +68,8 @@ bool FMeadowReviewOptIn::RunTest(const FString& Parameters)
     TestEqual(TEXT("Review alone"), MeadowReviewArt::Conflicts(TEXT("-PastureFeatures=MeadowReview,MeadowLight,HorseStyles")).Num(), 0);
     TestEqual(TEXT("Refuses a second field and farm"),
               MeadowReviewArt::Conflicts(TEXT("-PastureFeatures=MeadowReview,GenerationField,MeadowFarm")).Num(), 2);
+    TestEqual(TEXT("Refuses to run beside the Paddock, which builds the same scene"),
+              MeadowReviewArt::Conflicts(TEXT("-PastureFeatures=MeadowReview,Paddock")).Num(), 1);
     // UPastureFeature::ShouldCreateSubsystem creates a feature when it is on by default or listed.
     const UMeadowReviewFeature* Feature = GetDefault<UMeadowReviewFeature>();
     TestFalse(TEXT("The review is not on by default"), Feature->IsEnabledByDefault());

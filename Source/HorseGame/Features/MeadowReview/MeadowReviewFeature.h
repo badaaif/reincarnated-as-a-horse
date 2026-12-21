@@ -21,12 +21,19 @@ struct FOptions
 };
 HORSEGAME_API FOptions FromCommandLine(const TCHAR* CommandLine);
 
-// Features that spawn the actors MeadowReview spawns itself. The review refuses to run beside them.
+// Features that spawn the actors MeadowReview spawns itself, and the Paddock, which builds the same
+// scene for play. The review refuses to run beside them.
 HORSEGAME_API TArray<FString> Conflicts(const TCHAR* CommandLine);
 
 // BiomeRecipes' definition of review::recipe(): the preset by index, no blend and no fixture
 // sightline; the clearings travel separately through ABiomeRecipes::ConfigureOverrides.
 HORSEGAME_API uint8 BiomePresetIndex();
+
+// Server only: spawns the review ground with review::field() and, unless bBare, the biome with
+// review::recipe() and the farm at review::farmPlace(). Validates the preset first; on failure it
+// spawns nothing, fills Error and returns false. MeadowReview and the Paddock (#4) both build here,
+// so the two can never drift apart.
+HORSEGAME_API bool SpawnScene(UWorld& World, bool bBare, FString& Error);
 
 // Where the n-th horse of the review stands: a start, or a lineup pose when staging. Z is the
 // capsule centre on the field's built surface.

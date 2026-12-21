@@ -30,7 +30,7 @@ TArray<FString> MeadowReviewArt::Conflicts(const TCHAR* CommandLine)
     FParse::Value(CommandLine, TEXT("PastureFeatures="), List, false);
     TArray<FString> Out;
     for (const TCHAR* Name : {TEXT("GenerationField"), TEXT("BiomeRecipes"), TEXT("MeadowFarm"), TEXT("MeadowCover"), TEXT("RockCover"),
-                              TEXT("WoodlandCover")})
+                              TEXT("WoodlandCover"), TEXT("Paddock")})
         if (UPastureFeature::IsListed(List, Name))
             Out.Add(Name);
     return Out;
@@ -68,13 +68,33 @@ void UMeadowReviewFeature::OnWorldBeginPlay(UWorld& World)
     if (World.GetNetMode() == NM_Client)
         return;
 
-    // Validate and record only; BiomeRecipes plans the patches itself, once, on every peer.
+    FString Error;
+    if (!MeadowReviewArt::SpawnScene(World, Flags.bBare, Error))
+    {
+        UE_LOG(LogTemp, Error, TEXT("MeadowReview preset refused: %s"), *Error);
+        bActive = false;
+        return;
+    }
+    if (Flags.bBare)
+        UE_LOG(LogTemp, Display, TEXT("MeadowReview: bare field only, for comparison; no biome or farm"));
+    float Hour = 0;
+    if (!FParse::Value(CommandLine, TEXT("MeadowHour="), Hour) || Hour != float(review::kHour))
+        UE_LOG(LogTemp, Warning, TEXT("MeadowReview: the record assumes -MeadowHour=%.0f on every process"), review::kHour);
+    // One line to file with a capture.
+    TArray<FString> Lines;
+    FString(UTF8_TO_TCHAR(review::record(review::describe()).c_str())).ParseIntoArrayLines(Lines);
+    for (const FString& Line : Lines)
+        UE_LOG(LogTemp, Display, TEXT("MeadowReview record: %s"), *Line);
+}
+
+bool MeadowReviewArt::SpawnScene(UWorld& World, bool bBare, FString& Error)
+{
+    // Validate only; BiomeRecipes plans the patches itself, once, on every peer.
     const review::Scene Check = review::describe();
     if (!Check.ok())
     {
-        UE_LOG(LogTemp, Error, TEXT("MeadowReview preset refused: %s"), UTF8_TO_TCHAR(Check.error.c_str()));
-        bActive = false;
-        return;
+        Error = UTF8_TO_TCHAR(Check.error.c_str());
+        return false;
     }
     FActorSpawnParameters Params;
     Params.bDeferConstruction = true;
@@ -84,33 +104,24 @@ void UMeadowReviewFeature::OnWorldBeginPlay(UWorld& World)
         Field->Configure(review::field());
         Field->FinishSpawning(FTransform::Identity);
     }
-    if (Flags.bBare)
-        UE_LOG(LogTemp, Display, TEXT("MeadowReview: bare field only, for comparison; no biome or farm"));
-    if (!Flags.bBare)
-        if (auto* Biome = World.SpawnActor<ABiomeRecipes>(ABiomeRecipes::StaticClass(), FTransform::Identity, Params))
-        {
-            BiomeRecipesArt::FDefinition Definition;
-            Definition.From = MeadowReviewArt::BiomePresetIndex();
-            Definition.To = BiomeRecipesArt::NoPreset;
-            Definition.bVista = false; // The fixture's sightline belongs to the 2 x 1 test field.
-            Biome->Configure(Definition);
-            Biome->ConfigureOverrides(review::recipe().overrides);
-            Biome->FinishSpawning(FTransform::Identity);
-        }
-    if (!Flags.bBare)
-        if (auto* Farm = World.SpawnActor<AMeadowFarm>(AMeadowFarm::StaticClass(), FTransform::Identity, Params))
-        {
-            Farm->Configure(review::farmPlace(), review::wind());
-            Farm->FinishSpawning(FTransform::Identity);
-        }
-    float Hour = 0;
-    if (!FParse::Value(CommandLine, TEXT("MeadowHour="), Hour) || Hour != float(review::kHour))
-        UE_LOG(LogTemp, Warning, TEXT("MeadowReview: the record assumes -MeadowHour=%.0f on every process"), review::kHour);
-    // One line to file with a capture.
-    TArray<FString> Lines;
-    FString(UTF8_TO_TCHAR(review::record(Check).c_str())).ParseIntoArrayLines(Lines);
-    for (const FString& Line : Lines)
-        UE_LOG(LogTemp, Display, TEXT("MeadowReview record: %s"), *Line);
+    if (bBare)
+        return true;
+    if (auto* Biome = World.SpawnActor<ABiomeRecipes>(ABiomeRecipes::StaticClass(), FTransform::Identity, Params))
+    {
+        BiomeRecipesArt::FDefinition Definition;
+        Definition.From = BiomePresetIndex();
+        Definition.To = BiomeRecipesArt::NoPreset;
+        Definition.bVista = false; // The fixture's sightline belongs to the 2 x 1 test field.
+        Biome->Configure(Definition);
+        Biome->ConfigureOverrides(review::recipe().overrides);
+        Biome->FinishSpawning(FTransform::Identity);
+    }
+    if (auto* Farm = World.SpawnActor<AMeadowFarm>(AMeadowFarm::StaticClass(), FTransform::Identity, Params))
+    {
+        Farm->Configure(review::farmPlace(), review::wind());
+        Farm->FinishSpawning(FTransform::Identity);
+    }
+    return true;
 }
 
 int32 UMeadowReviewFeature::ClaimSlot(AHorseRunner& Horse)
