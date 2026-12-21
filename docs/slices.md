@@ -32,6 +32,7 @@ Each slice owns one folder per kind of file, named after the slice in PascalCase
 | Clear a rail | `Source/HorseGame/Features/RailScoring/` | `Content/Features/RailScoring/` | `RailScoring` |
 | Find the jump | `Source/HorseGame/Features/FindTheJump/` | `Content/Features/FindTheJump/` | `FindTheJump` |
 | Spin jump | `Source/HorseGame/Features/SpinJump/` | none | `SpinJump` |
+| Date grove | `Source/HorseGame/Features/DateGrove/` | none | `DateGrove` |
 
 The foundation owns shared runtime files including `Pasture.h`, `Pasture.cpp`, `Foundation/`, `Features/RailFixture/`, `Config/`, the `.uproject`, `HorseGame.Build.cs` and `Tools/*.sh`. Coordinate shared changes with the integrator and land them separately. Give each shared map or Blueprint one editor at a time. Use a private test level while a dependency is pending.
 
@@ -44,6 +45,7 @@ Check existing bindings before choosing an input. Coordinate new shared bindings
 | C | Ride Naqeeb (camera) |
 | H, J, K, L | Horse styles (wardrobe slots) |
 | E, Q, R | Place a rail (place, remove, rotate) |
+| T | Date grove (eat a date) |
 
 ## Attach to the game
 
