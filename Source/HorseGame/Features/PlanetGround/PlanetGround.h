@@ -24,6 +24,9 @@
 #include "Features/GenerationField/Field.h"
 #include "Features/Planet/World.h"
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace planetground
 {
 
@@ -233,3 +236,5 @@ inline Anchor temperate(const Snapshot& snapshot)
 }
 
 } // namespace planetground
+
+GENFIELD_EXACT_END
