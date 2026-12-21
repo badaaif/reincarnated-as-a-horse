@@ -1,5 +1,6 @@
 #include "Foundation/LowPolyMesh.h"
 
+#include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
@@ -18,6 +19,12 @@ UMaterialInterface* LowPolyMesh::Paint()
     if (auto* Valley = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Features/PineValley/Paint.Paint")))
         return Valley;
     return LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
+}
+
+void LowPolyMesh::SetCaptionMaterial(UTextRenderComponent& Text)
+{
+    if (auto* Caption = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Foundation/Caption.Caption")))
+        Text.SetTextMaterial(Caption);
 }
 
 void LowPolyMesh::AddSection(UProceduralMeshComponent& Mesh, int32 Section, const lowpoly::Shape& Shape, UMaterialInterface* Paint)

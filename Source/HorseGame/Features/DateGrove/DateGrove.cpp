@@ -104,6 +104,7 @@ void ADateGrove::Build()
         Text->SetHorizontalAlignment(EHTA_Center);
         Text->SetVerticalAlignment(EVRTA_TextBottom);
         Text->SetWorldSize(24);
+        LowPolyMesh::SetCaptionMaterial(*Text);
         Text->SetTextRenderColor(Colour);
         Text->SetCastShadow(false);
         Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);

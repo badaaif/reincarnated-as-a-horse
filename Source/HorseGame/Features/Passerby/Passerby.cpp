@@ -20,7 +20,7 @@ namespace
 {
 const FName PasserbySlice(TEXT("Passerby"));
 constexpr float CaptionRange = 3000;
-constexpr float HorseCaptionHeight = 245; // above the capsule's middle, clear of name tags and hats
+constexpr float HorseCaptionHeight = 210; // above the capsule's middle, clear of name tags and hats
 
 passerby::Horse SeenAs(const AHorseRunner& Horse)
 {
@@ -110,7 +110,7 @@ void APasserby::BeginPlay()
     }
     if (GetNetMode() != NM_DedicatedServer)
         Build();
-    UE_LOG(LogTemp, Display, TEXT("Passerby ready on a walk of %.0f m"), Route.size() / 100);
+    UE_LOG(LogTemp, Display, TEXT("Passerby ready on a walk of %.0f m, lessons %d, mode %d"), Route.size() / 100, News.Lessons, int32(News.Mode));
 }
 
 void APasserby::Tick(float DeltaSeconds)
@@ -167,6 +167,7 @@ UTextRenderComponent* APasserby::MakeLine(AActor& Owner, float Size, const FColo
         Text->SetHorizontalAlignment(EHTA_Center);
         Text->SetVerticalAlignment(EVRTA_TextBottom);
         Text->SetWorldSize(Size);
+        LowPolyMesh::SetCaptionMaterial(*Text);
         Text->SetTextRenderColor(Ink);
         Text->SetCastShadow(false);
         Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -219,7 +220,7 @@ void APasserby::Build()
         LowPolyMesh::AddSection(*Part, 0, passerby::shape(static_cast<passerby::Part>(I)), Paint);
         Parts.Add(Part);
     }
-    Caption = MakeLine(*this, 28, FColor::White);
+    Caption = MakeLine(*this, 24, FColor::White);
 }
 
 void APasserby::Draw(double Now, const std::vector<passerby::Horse>& Horses)
@@ -244,7 +245,7 @@ void APasserby::Draw(double Now, const std::vector<passerby::Horse>& Horses)
     bool bHorseNear = false;
     for (const passerby::Horse& Horse : Horses)
         bHorseNear |= lowpoly::length(Horse.at - passerby::flat(Footing.at)) < passerby::kNoticed;
-    Caption->SetRelativeLocation(FVector(0, 0, passerby::captionHeight(Body)));
+    Caption->SetRelativeLocation(FVector(0, 0, passerby::captionHeight(Body) + 25));
     ShowLine(*Caption, passerby::touristSays(Look.state, Now, bHorseNear));
 }
 
@@ -278,7 +279,7 @@ void UHorsePride::TickComponent(float Delta, ELevelTick Type, FActorComponentTic
         if (!Naqeeb)
             return;
         Naqeeb->AddTickPrerequisiteComponent(this);
-        Caption = APasserby::MakeLine(*GetOwner(), 36, FColor(255, 190, 60));
+        Caption = APasserby::MakeLine(*GetOwner(), 26, FColor(255, 190, 60));
         Caption->SetRelativeLocation(FVector(0, 0, HorseCaptionHeight));
     }
     // The wardrobe can swap the horse for its classic model at any time.
