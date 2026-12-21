@@ -106,6 +106,7 @@ For a new gameplay rule, keep these checks beside the code. For a terrain or art
 
 - **Unit tests.** Add `IMPLEMENT_SIMPLE_AUTOMATION_TEST` tests named `HorseGame.<Slice>.*`, as in [RailFixtureTests.cpp](../Source/HorseGame/Features/RailFixture/RailFixtureTests.cpp). Run `./Tools/test-unit.sh HorseGame.<Slice>`.
 - **Two-client probe.** Subclass `UPastureProbe` and `UPastureProbeFeature` ([PastureProbe.h](../Source/HorseGame/Foundation/PastureProbe.h)). `Drive` sends the local player's ordinary inputs and `Watch` checks what the other player sees. Call `Pass` or `Fail` once. Run `./Tools/test-server.sh <YourFeature> <YourProbe>` and add `RailFixture` when you need the fixed rail. Write one probe for the success case and one for the rejected or failed action.
+- **Listen-server probe.** `./Tools/test-server.sh --listen <YourFeature> <YourProbe>` starts a headless listen server with `./Tools/server.sh host` and one client. The host rides too, so both logs must pass. `UPastureProbe` runs only on clients; a listen probe also runs on the host's own horse. Pass it to `./Tools/verify.sh` as `--extra-probe "--listen <YourFeature> <YourProbe>"`.
 
 `./Tools/test-server.sh` passes when both clients log `PastureProbe PASS`. Logs stay under `build/network-*`. If a client never joins, inspect its log and the host log. Fix the connection and rerun. A timeout is a failed check.
 

@@ -7,6 +7,8 @@
     "Plugins": [
         { "Name": "ModelContextProtocol", "Enabled": true },
         { "Name": "ProceduralMeshComponent", "Enabled": true },
-        { "Name": "AndroidFileServer", "Enabled": false }
+        { "Name": "AndroidFileServer", "Enabled": false },
+        { "Name": "OnlineServicesEOSGS", "Enabled": true },
+        { "Name": "SocketSubsystemEOS", "Enabled": true }
     ]
 }
