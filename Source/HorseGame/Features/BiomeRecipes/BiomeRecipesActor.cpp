@@ -120,7 +120,10 @@ ABiomeRecipes::ABiomeRecipes()
     bAlwaysRelevant = true;
     PrimaryActorTick.bCanEverTick = true;
     PrimaryActorTick.TickInterval = 0.25f;
-    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Origin")));
+    USceneComponent* Origin = CreateDefaultSubobject<USceneComponent>(TEXT("Origin"));
+    // Static, so the static solids can attach to it.
+    Origin->SetMobility(EComponentMobility::Static);
+    SetRootComponent(Origin);
 }
 
 void ABiomeRecipes::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -175,6 +178,7 @@ void ABiomeRecipes::Tick(float DeltaSeconds)
     {
         FPending Done = MoveTemp(*Pending);
         Pending.Reset();
+        AppliedFor = Done.Checksum;
         Apply(Done.Task.GetResult(), Done.Recipe, Done.Seed);
     }
     // The field rebuilt with different ground: plan again. The old solids stay until then.
@@ -194,6 +198,7 @@ void ABiomeRecipes::Plan(const AGenerationField& Field)
     FPending Next;
     Next.Recipe = Recipe;
     Next.Seed = Def.seed;
+    Next.Checksum = PlannedFor;
     Next.Task = UE::Tasks::Launch(
         UE_SOURCE_LOCATION,
         [Def, Recipe] { return biome::planArea(Def, Recipe, {0, 0}, {Def.layout.patchesX - 1, Def.layout.patchesY - 1}); },
@@ -204,28 +209,38 @@ void ABiomeRecipes::Plan(const AGenerationField& Field)
 void ABiomeRecipes::AddSolid(const biome::Solid& S)
 {
     const biome::Body& B = S.body;
+    // Horses stand on rocks and logs, and character movement replicates what a horse stands on.
+    // Every peer names a solid the same, from the field it was planned for and its id, and marks
+    // it net-addressable, so a base sent by the server resolves on clients.
+    const FName Name(*FString::Printf(TEXT("BiomeSolid_%08x_%016llx"), uint32(AppliedFor), (unsigned long long)S.id));
     UShapeComponent* Shape = nullptr;
     if (B.kind == biome::Body::Sphere)
     {
-        auto* Sphere = NewObject<USphereComponent>(this);
+        auto* Sphere = NewObject<USphereComponent>(this, Name);
         Sphere->InitSphereRadius(float(B.ex));
         Shape = Sphere;
     }
     else if (B.kind == biome::Body::Box)
     {
-        auto* Box = NewObject<UBoxComponent>(this);
+        auto* Box = NewObject<UBoxComponent>(this, Name);
         Box->InitBoxExtent(FVector(B.ex, B.ey, B.ez));
         Shape = Box;
     }
     else
     {
-        auto* Capsule = NewObject<UCapsuleComponent>(this);
+        auto* Capsule = NewObject<UCapsuleComponent>(this, Name);
         Capsule->InitCapsuleSize(float(B.ex), float(B.ez));
         Shape = Capsule;
     }
+    Shape->SetMobility(EComponentMobility::Static);
     Shape->SetupAttachment(GetRootComponent());
     Shape->SetRelativeLocationAndRotation(FVector(B.x, B.y, B.z), FRotator(0, B.yaw, 0));
     Shape->SetCollisionProfileName(TEXT("BlockAll"));
+    Shape->SetGenerateOverlapEvents(false);
+    Shape->SetNetAddressable();
+    // As in RockCover: ledges and boulders block instead of becoming steps.
+    if (S.layer == biome::Rocks)
+        Shape->CanCharacterStepUpOn = ECB_No;
     // As in the woodland: the gameplay camera passes trunks and logs instead of snapping in front of the horse.
     if (S.layer != biome::Rocks)
         Shape->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
@@ -269,7 +284,11 @@ void ABiomeRecipes::Apply(const std::vector<biome::PatchPlan>& Plans, const biom
     // A rebuild: the old pieces go only now, in the same frame the new ones arrive.
     for (UShapeComponent* Old : Solids)
         if (Old)
+        {
+            // Free the name: a replan for the same field reuses it.
+            Old->Rename(nullptr, nullptr, REN_DontCreateRedirectors | REN_NonTransactional);
             Old->DestroyComponent();
+        }
     for (UHierarchicalInstancedStaticMeshComponent* Old : Batches)
         if (Old)
             Old->DestroyComponent();

@@ -117,11 +117,14 @@ private:
     bool bBuilt = false;
     // The field checksum the current or pending plan was made for.
     uint64 PlannedFor = 0;
+    // The field checksum the components in place were planned for; part of each solid's name.
+    uint64 AppliedFor = 0;
     TWeakObjectPtr<AGenerationField> Ground;
     struct FPending
     {
         biome::Recipe Recipe;
         uint64 Seed = 0;
+        uint64 Checksum = 0;
         UE::Tasks::TTask<std::vector<biome::PatchPlan>> Task;
     };
     TOptional<FPending> Pending;
