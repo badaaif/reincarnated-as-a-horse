@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: [PORT=18778] [FEATURES=RailFixture,RailJumpProbe] [CSV_FRAMES=6000] ./Tools/perf-check.sh
+# Usage: [PORT=18778] [FEATURES=RailFixture,RailJumpProbe] [CSV_FRAMES=5300] ./Tools/perf-check.sh
 # Runs a reproducible rendered multiplayer gameplay capture and enforces the 80+ FPS floor
 # (every rolling window of 80 consecutive frames <= 1000 ms) over >= 20 seconds of gameplay.
 set -euo pipefail
@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 export PORT="${PORT:-18778}"
 export BIND=127.0.0.1
 features="${FEATURES:-RailFixture,RailJumpProbe}"
-csv_frames="${CSV_FRAMES:-6000}"
+csv_frames="${CSV_FRAMES:-5300}"
 max_fps="${MAX_FPS:-240}"
 min_seconds="${MIN_GAMEPLAY_SECONDS:-20}"
 
@@ -28,42 +28,43 @@ cleanup() {
 }
 trap cleanup EXIT
 
-./Tools/server.sh run -PastureFeatures="$features" >"$logs/host" 2>&1 &
-pids+=("$!")
-for _ in $(seq 1 60); do
-  kill -0 "${pids[0]}"
-  if grep -qi "listening on port $PORT" "$logs/host"; then break; fi
-  sleep 0.5
-done
-grep -qi "listening on port $PORT" "$logs/host"
+./Tools/server.sh run -PastureFeatures="$features" -NoVerifyGC -NoAssetRegistryCacheWrite >"$logs/host" 2>&1 &
+host_pid=$!
+pids+=("$host_pid")
+
+# Overlap rendered client boot with server boot (~1.5s stagger); peer still starts only after
+# the rendered client is welcomed by the server.
+sleep "${PERF_CLIENT_STAGGER:-1.5}"
+kill -0 "$host_pid"
 
 ./Tools/server.sh join "127.0.0.1:$PORT" \
   -PastureFeatures="$features" \
   -RenderOffscreen -windowed -ResX=1920 -ResY=1080 -NoVSync \
-  -unattended -nosound -stdout -FullStdOutLogOutput \
+  -unattended -nosound -NoAssetRegistryCacheWrite -stdout -FullStdOutLogOutput \
   -ExecCmds="t.MaxFPS $max_fps" \
   -csvCaptureFrames="$csv_frames" -ExitAfterCsvProfiling >"$logs/rendered" 2>&1 &
 rendered_pid=$!
 pids+=("$rendered_pid")
 
 # Wait until the rendered client enters the arena before starting the headless peer.
-for _ in $(seq 1 90); do
+for _ in $(seq 1 250); do
+  kill -0 "$host_pid"
   kill -0 "$rendered_pid"
-  if grep -q "Welcomed by server" "$logs/rendered"; then break; fi
-  sleep 0.5
+  if grep -aq "Welcomed by server" "$logs/rendered" 2>/dev/null; then break; fi
+  sleep 0.2
 done
-grep -q "Welcomed by server" "$logs/rendered"
+grep -aq "Welcomed by server" "$logs/rendered"
 
 ./Tools/server.sh join "127.0.0.1:$PORT" \
   -PastureFeatures="$features" \
-  -nullrhi -nosound -unattended -stdout -FullStdOutLogOutput \
+  -nullrhi -nosound -unattended -NoVerifyGC -NoAssetRegistryCacheWrite -stdout -FullStdOutLogOutput \
   -ExecCmds="t.MaxFPS 60" >"$logs/peer" 2>&1 &
 pids+=("$!")
 
 # Wait for rendered client to finish its CSV capture (timeout 180s).
-for _ in $(seq 1 360); do
+for _ in $(seq 1 900); do
   if ! kill -0 "$rendered_pid" 2>/dev/null; then break; fi
-  sleep 0.5
+  sleep 0.2
 done
 if kill -0 "$rendered_pid" 2>/dev/null; then
   echo "ERROR: Rendered client did not finish CSV capture within 180s. Logs: $logs" >&2

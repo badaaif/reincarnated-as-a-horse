@@ -15,6 +15,7 @@ case "${1:-run}" in
     jobs="${BUILD_JOBS:-$default_jobs}"
     if [ -z "${LINUX_MULTIARCH_ROOT:-}" ] && [ -x "$HOME/.local/share/ue59-ccache-sdk/x86_64-unknown-linux-gnu/bin/clang++" ]; then
       export LINUX_MULTIARCH_ROOT="$HOME/.local/share/ue59-ccache-sdk"
+      export CCACHE_BASEDIR="${CCACHE_BASEDIR:-$HOME}"
       flags+=(-NoUBA)
     fi
     exec "$engine/Build/BatchFiles/Linux/Build.sh" ReincarnatedAsAHorseEditor Linux Development -Project="$project" -MaxParallelActions="$jobs" "${flags[@]}" ;;

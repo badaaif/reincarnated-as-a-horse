@@ -28,15 +28,15 @@ Look at recent changes, the [vision](vision.md) and the [roadmap](roadmap.md). S
 
 Fetch and integrate the latest remote main on the feature branch. Review the full diff against that base. Test the exact commit to publish. Each new commit or integration invalidates earlier results.
 
-For code, content, configuration or build changes, run verification in the persistent warm checkout (`../horse-verify` when the main checkout is dirty or running a server) with the editor closed. `./Tools/verify.sh` builds once (using 8 parallel actions and `ccache` when installed), runs unit tests and core multiplayer probes in parallel on distinct ports, and automatically runs `./Tools/perf-check.sh` whenever runtime C++, `Content/`, `Art/`, or `Config/` files changed:
+For code, content, configuration or build changes, run verification in the persistent warm checkout (`../horse-verify` when the main checkout is dirty or running a server) with the editor closed. `./Tools/verify.sh` skips UBT when `Source/` is unchanged (or builds incrementally in ~3–4 s with non-unity 8-core `ccache`), runs unit tests and overlapped multiplayer probes in parallel on distinct ports, deduplicates `RailJumpProbe` when `perf-check.sh` runs it, and automatically runs `./Tools/perf-check.sh` whenever runtime C++, `Content/`, `Art/`, or `Config/` files changed:
 
 ```sh
 ./Tools/verify.sh
 ```
 
-Pass `--extra-probe "<Feature> <Probe>"` (repeatable) for slice-specific multiplayer probes so they run in parallel with the core suite. Pass `--cold` after reflected header/module changes or if Unreal Editor was open. While iterating on one slice, use `./Tools/verify.sh --slice HorseGame.<Slice> --probe "<Feature> <Probe>" --no-perf`.
+When integrating open PRs, use `./Tools/pr-ship.sh` (`triage` -> `review` -> `integrate` -> `verify` -> `publish`) to batch-triage via one GraphQL call, deduplicate stacked diffs, auto-discover slice probes, and lock every reviewed PR head SHA before pushing. Pass `--extra-probe "<Feature> <Probe>"` (repeatable) to `./Tools/verify.sh` for manual slice-specific multiplayer probes so they run in parallel with the core suite. Pass `--cold` after reflected header/module changes or if Unreal Editor was open. While iterating on one slice, use `./Tools/verify.sh --slice HorseGame.<Slice> --probe "<Feature> <Probe>" --no-perf`.
 
-Require a successful build, every expected test accounted for, and both clients passing each probe. Run all additional gameplay probes documented by the affected slices, including successful and rejected actions. Check late joins for persistent session state and a restart when changing saved data. For runtime or visual changes, ensure `./Tools/perf-check.sh` passes (or run it directly with `--perf`). For documentation alone, check instructions against the checkout, relative links, anchors and `git diff --check` against the base.
+Require a successful build, every expected test accounted for, and both clients passing each probe. Run all additional gameplay probes documented by the affected slices, including successful and rejected actions. Check late joins for persistent session state and a restart when changing saved data. For runtime or visual changes, ensure `./Tools/perf-check.sh` passes (or run it directly with `--perf`). For documentation alone, run `./Tools/pr-ship.sh doc-check` (validates relative links, anchors, and `git diff --check` against the base).
 
 ### Rendered gameplay check
 
