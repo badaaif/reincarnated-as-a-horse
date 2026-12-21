@@ -9,5 +9,8 @@ public class HorseGame : ModuleRules
         // Feature code includes shared headers by module-relative path, e.g. "Foundation/PastureFeature.h".
         PublicIncludePaths.Add(ModuleDirectory);
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
+        // Online play: Online Services v2 (Auth, Lobbies), the EOS SDK for the one-time device ID and
+        // Sockets for the EOS P2P address. The modules load on Linux even where EOS isn't set up.
+        PrivateDependencyModuleNames.AddRange(new[] { "CoreOnline", "OnlineServicesInterface", "EOSShared", "EOSSDK", "Sockets" });
     }
 }
