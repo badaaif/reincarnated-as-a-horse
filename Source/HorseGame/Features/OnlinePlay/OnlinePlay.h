@@ -22,7 +22,8 @@ constexpr int32 MaxRiders = 4;
 extern const TCHAR *const CodeAlphabet;
 
 FString MakeCode(FRandomStream &Random);
-// Uppercases and drops spaces and dashes, so "h7k 3qx" and "H7K-3QX" find the same ride.
+// Uppercases and drops spaces and dashes, so "h7k 3qx" and "H7K-3QX" find the same ride. This is the
+// same rule as the TrailMenu slice's code field, so a code it passes on is already normalized.
 FString NormalizeCode(const FString &Typed);
 bool IsCode(const FString &Text);
 // "H7K3QX" -> "H7K 3QX", easier to read out to a friend.
@@ -31,6 +32,11 @@ FString SpacedCode(const FString &Code);
 // The host publishes its EOS P2P address, "EOS:<ProductUserId>". FURL reads a colon as a port,
 // so the travel URL brackets it like an IPv6 host. Empty when the address isn't an EOS address.
 bool IsHostAddress(const FString &Address);
+
+// Host options are travel options without a leading '?', such as "MaxPlayers=4?FieldName=BAYLEY'S
+// FIELD". MaxPlayers sizes the lobby (default 4). The listen server travels with "listen?" + Options.
+int32 LobbySize(const FString &Options);
+FString ListenOptions(const FString &Options);
 FString TravelUrl(const FString &HostAddress);
 
 enum class EStatus : uint8
@@ -74,43 +80,51 @@ class HORSEGAME_API UOnlinePlaySubsystem : public UGameInstanceSubsystem
     void Initialize(FSubsystemCollectionBase &Collection) override;
     void Deinitialize() override;
 
-    // Signs in, opens a lobby with a fresh code and travels to the trail as a listen server.
-    void Host();
+    // The public API matches the TrailMenu slice's FFieldRides registry (see Initialize).
+
+    // Signs in, opens a lobby with a fresh code, then reopens the current place as a listen server
+    // with "listen?" + Options.
+    void Host(const FString &Options = FString());
     // Signs in, finds the lobby with this code, joins it and travels to the host over EOS P2P.
     void Join(const FString &Code);
     // Leaves the lobby. A host also hides it from search first, so the code stops working.
-    // Cancels a host or join still in progress.
+    // Cancels a host or join still in progress. The caller travels back to the title itself.
     void Leave();
-
-    OnlinePlay::EStatus GetStatus() const
+    // The 6-character code friends type. Empty until hosting or riding in a joined ride.
+    FString Code() const
     {
-        return Status;
+        return State == OnlinePlay::EStatus::Hosting || State == OnlinePlay::EStatus::Joined ? RideCode : FString();
+    }
+    // A short upper-case status or failure, such as "FINDING RIDE…". Empty when idle.
+    FString Status() const;
+    // True while Host or Join is still working.
+    bool Busy() const;
+    // True after Host or Join failed. Status() says why.
+    bool Failed() const
+    {
+        return State == OnlinePlay::EStatus::Failed;
+    }
+
+    OnlinePlay::EStatus Stage() const
+    {
+        return State;
     }
     OnlinePlay::EFailure GetFailure() const
     {
         return Failure;
     }
-    // Hosting, or still travelling to the listen server after opening the ride.
     bool IsHosting() const
     {
-        return Status == OnlinePlay::EStatus::Hosting;
+        return State == OnlinePlay::EStatus::Hosting;
     }
-    bool IsBusy() const;
-    // The last Host or Join was a Host, so the menu knows which page shows its result.
     bool IsHostAttempt() const
     {
         return bHost;
-    }
-    const FString &GetCode() const
-    {
-        return Code;
     }
     int32 FriendCount() const
     {
         return FMath::Max(0, Members - 1);
     }
-    // The status or failure for the menu. Empty when idle.
-    FString StatusText() const;
 
     // EOS keys are present, from .env.eos through Tools/server.sh or a shared EOSSDK platform config.
     static bool IsConfigured();
@@ -118,16 +132,6 @@ class HORSEGAME_API UOnlinePlaySubsystem : public UGameInstanceSubsystem
     // Called by UOnlinePlayFeature in every new game world.
     void WorldReady(UWorld &World);
 
-#if !UE_BUILD_SHIPPING
-    // Shows a hosted ride without EOS, for menu reviews. Leave() clears it.
-    void PreviewHosting(const FString &PreviewCode, int32 Riders)
-    {
-        Leave();
-        Status = OnlinePlay::EStatus::Hosting;
-        Code = PreviewCode;
-        Members = Riders;
-    }
-#endif
 
   private:
     void SignIn(TFunction<void()> Then);
@@ -150,8 +154,10 @@ class HORSEGAME_API UOnlinePlaySubsystem : public UGameInstanceSubsystem
     UE::Online::FAccountId Account;
     UE::Online::FLobbyId Lobby;
     TArray<UE::Online::FOnlineEventDelegateHandle> LobbyEvents;
-    FString Code;
-    OnlinePlay::EStatus Status = OnlinePlay::EStatus::Idle;
+    FString RideCode;
+    FString HostOptions;
+    FString HostMap;
+    OnlinePlay::EStatus State = OnlinePlay::EStatus::Idle;
     OnlinePlay::EFailure Failure = OnlinePlay::EFailure::None;
     int32 Members = 0;
     // Bumped by each Host, Join or Leave, so callbacks from an abandoned attempt do nothing.

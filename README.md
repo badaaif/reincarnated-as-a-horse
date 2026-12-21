@@ -27,15 +27,13 @@ To build a gameplay slice in parallel with friends, see [Build a slice](docs/sli
 
 ## Play online
 
-One friend hosts and gets a six-character ride code. Up to three friends type it in and ride along. Epic Online Services (EOS) connects the players directly where it can and through Epic's relay otherwise, so nobody forwards a port. Joining by IP above keeps working.
+One friend hosts a ride and gets a six-character code. Friends type the code and ride along. Epic Online Services (EOS) connects players directly where it can and through Epic's relay otherwise, so nobody forwards a port. Joining by IP keeps working.
 
-1. **Set up once.** Copy `.env.eos.example` to `.env.eos` and fill in the product's IDs and its Peer2Peer client from the Epic Developer Portal. Git ignores `.env.eos`. Keep the values out of chat and commits.
-2. **Host.** Run `./Tools/TrailMenu/play.sh` and choose **Host**. You keep riding on the trail. Escape, then **Friends**, shows the code again and how many friends joined. **Leave** closes the ride and the code stops working.
-3. **Join.** Run `./Tools/TrailMenu/play.sh`, choose **Join Friends**, type the code and press Enter. The menu shows `SIGNING IN…`, `FINDING RIDE…` and `CONNECTING…`, or a reason such as `NO RIDE WITH THAT CODE`.
+- **Set up once.** Copy `.env.eos.example` to `.env.eos` and fill in the product's IDs and its Peer2Peer client from the Epic Developer Portal. Git ignores `.env.eos`. Keep the values out of chat and commits. `./Tools/server.sh join` and `host` pass them to the game, and other launchers can `source Tools/eos-env.sh`.
+- **Menus.** The Host and Join-by-code menus come from the TrailMenu slice. The `OnlinePlay` slice is the EOS backend behind them: an anonymous device-ID sign-in (no Epic account), a lobby found by its code, and travel to the host over EOS P2P. It reports short statuses such as `SIGNING IN…`, `FINDING RIDE…` and `CONNECTING…`, or a reason such as `NO RIDE WITH THAT CODE` or `ONLINE PLAY NOT SET UP`.
+- **Without `.env.eos`** online play reports `ONLINE PLAY NOT SET UP` and IP play is unchanged. `./Tools/server.sh host` starts a rendered listen server that friends join by IP.
 
-Without `.env.eos`, Host and a code join show `ONLINE PLAY NOT SET UP`. The first sign-in creates an anonymous EOS device ID on the machine, so no Epic account is needed. `./Tools/server.sh host` starts a rendered listen server that friends join by IP, and `./Tools/server.sh join` passes the EOS keys too.
-
-Run `./Tools/test-unit.sh HorseGame.OnlinePlay` for codes, travel addresses and messages, and `./Tools/test-server.sh --listen OnlinePlay ListenHostProbe` to check that a listen host and a client see each other gallop and jump. The probe runs over IP. A signed-in EOS ride needs two machines and is a manual check.
+Run `./Tools/test-unit.sh HorseGame.OnlinePlay` for codes, host options, travel addresses and messages, and `./Tools/test-server.sh --listen OnlinePlay ListenHostProbe` to check that a listen host and a client see each other gallop and jump. The probe runs over IP. A signed-in EOS ride needs two machines and is a manual check.
 
 ## Editor Hot Reload
 

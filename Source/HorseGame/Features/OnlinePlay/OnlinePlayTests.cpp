@@ -23,6 +23,8 @@ bool FOnlinePlayCodeTest::RunTest(const FString &)
     }
     TestTrue(TEXT("codes vary"), Seen.Num() > 490);
     TestEqual(TEXT("normalized"), NormalizeCode(TEXT(" h7k-3qx ")), FString(TEXT("H7K3QX")));
+    // The TrailMenu slice drops only spaces and dashes; anything else stays and fails IsCode.
+    TestFalse(TEXT("tabs are not dropped"), IsCode(NormalizeCode(TEXT("H7K\t3QX"))));
     TestEqual(TEXT("spaced"), SpacedCode(TEXT("H7K3QX")), FString(TEXT("H7K 3QX")));
     TestTrue(TEXT("spaced code still finds the ride"), IsCode(NormalizeCode(SpacedCode(TEXT("H7K3QX")))));
     for (const TCHAR *Bad : {TEXT(""), TEXT("H7K3Q"), TEXT("H7K3QXA"), TEXT("h7k3qx"), TEXT("H7K3Q0"), TEXT("HIK3QX"),
@@ -49,6 +51,27 @@ bool FOnlinePlayTravelTest::RunTest(const FString &)
         TestFalse(Bad, IsHostAddress(Bad));
         TestTrue(FString(Bad) + TEXT(" gives no URL"), TravelUrl(Bad).IsEmpty());
     }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOnlinePlayHostOptionsTest, "HorseGame.OnlinePlay.HostOptions",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOnlinePlayHostOptionsTest::RunTest(const FString &)
+{
+    const FString Options = TEXT("MaxPlayers=3?FieldName=BAYLEY'S FIELD");
+    TestEqual(TEXT("lobby size from options"), LobbySize(Options), 3);
+    TestEqual(TEXT("default size"), LobbySize(FString()), MaxRiders);
+    TestEqual(TEXT("size without MaxPlayers"), LobbySize(TEXT("FieldName=X")), MaxRiders);
+    TestEqual(TEXT("at least two"), LobbySize(TEXT("MaxPlayers=1")), 2);
+    TestEqual(TEXT("EOS lobby limit"), LobbySize(TEXT("MaxPlayers=500")), 64);
+    TestEqual(TEXT("listen options"), ListenOptions(Options), TEXT("listen?") + Options);
+    TestEqual(TEXT("bare listen"), ListenOptions(FString()), FString(TEXT("listen")));
+    // The listen URL must carry both options through travel.
+    const FURL Url(nullptr, *(TEXT("/Game/Features/PineValley/PineTrail?") + ListenOptions(Options)), TRAVEL_Absolute);
+    TestTrue(TEXT("listens"), Url.HasOption(TEXT("listen")));
+    TestEqual(TEXT("max players survives"), FString(Url.GetOption(TEXT("MaxPlayers="), TEXT(""))), FString(TEXT("3")));
+    TestEqual(TEXT("field name survives"), FString(Url.GetOption(TEXT("FieldName="), TEXT(""))),
+              FString(TEXT("BAYLEY'S FIELD")));
     return true;
 }
 

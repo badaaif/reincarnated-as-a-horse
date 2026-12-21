@@ -51,7 +51,7 @@ FString NormalizeCode(const FString &Typed)
 {
     FString Code;
     for (TCHAR C : Typed)
-        if (!FChar::IsWhitespace(C) && C != '-')
+        if (C != ' ' && C != '-')
             Code.AppendChar(FChar::ToUpper(C));
     return Code;
 }
@@ -80,6 +80,18 @@ bool IsHostAddress(const FString &Address)
         if (!FChar::IsHexDigit(Address[I]))
             return false;
     return true;
+}
+
+int32 LobbySize(const FString &Options)
+{
+    const FString Value = UGameplayStatics::ParseOption(TEXT("?") + Options, TEXT("MaxPlayers"));
+    // EOS lobbies hold up to 64 members. A ride needs the host and at least one friend.
+    return Value.IsNumeric() ? FMath::Clamp(FCString::Atoi(*Value), 2, 64) : MaxRiders;
+}
+
+FString ListenOptions(const FString &Options)
+{
+    return Options.IsEmpty() ? FString(TEXT("listen")) : TEXT("listen?") + Options;
 }
 
 FString TravelUrl(const FString &HostAddress)
@@ -155,6 +167,18 @@ using namespace OnlinePlay;
 void UOnlinePlaySubsystem::Initialize(FSubsystemCollectionBase &Collection)
 {
     Super::Initialize(Collection);
+    // TODO(FieldRides): when Features/TrailMenu/FieldRides.h lands on main, include it and register
+    // this subsystem as the menu's online backend here:
+    //   FFieldRides &Rides = FFieldRides::Get();
+    //   Rides.IsConfigured = [] { return UOnlinePlaySubsystem::IsConfigured(); };
+    //   Rides.Host = [this](const FString &Options) { Host(Options); };
+    //   Rides.Join = [this](const FString &Typed) { Join(Typed); };
+    //   Rides.Leave = [this] { Leave(); };
+    //   Rides.Code = [this] { return Code(); };
+    //   Rides.Status = [this] { return Status(); };
+    //   Rides.Busy = [this] { return Busy(); };
+    //   Rides.Failed = [this] { return Failed(); };
+    // Deinitialize must clear them again with FFieldRides::Get().Reset().
     if (GEngine)
     {
         GEngine->OnNetworkFailure().AddUObject(this, &UOnlinePlaySubsystem::NetworkFailure);
@@ -164,6 +188,8 @@ void UOnlinePlaySubsystem::Initialize(FSubsystemCollectionBase &Collection)
 
 void UOnlinePlaySubsystem::Deinitialize()
 {
+    // TODO(FieldRides): call FFieldRides::Get().Reset() here, before this object goes away, so the
+    // menu never calls into a destroyed subsystem.
     if (GEngine)
     {
         GEngine->OnNetworkFailure().RemoveAll(this);
@@ -174,15 +200,15 @@ void UOnlinePlaySubsystem::Deinitialize()
     Super::Deinitialize();
 }
 
-bool UOnlinePlaySubsystem::IsBusy() const
+bool UOnlinePlaySubsystem::Busy() const
 {
-    return Status == EStatus::SigningIn || Status == EStatus::OpeningRide || Status == EStatus::FindingRide ||
-           Status == EStatus::Connecting;
+    return State == EStatus::SigningIn || State == EStatus::OpeningRide || State == EStatus::FindingRide ||
+           State == EStatus::Connecting;
 }
 
-FString UOnlinePlaySubsystem::StatusText() const
+FString UOnlinePlaySubsystem::Status() const
 {
-    return Status == EStatus::Failed ? FailureText(Failure) : OnlinePlay::StatusText(Status);
+    return State == EStatus::Failed ? FailureText(Failure) : OnlinePlay::StatusText(State);
 }
 
 bool UOnlinePlaySubsystem::IsConfigured()
@@ -203,7 +229,7 @@ void UOnlinePlaySubsystem::Fail(EFailure Why)
 {
     UE_LOG(LogOnlinePlay, Warning, TEXT("Online play failed: %s"), *FailureText(Why));
     ResetLobby();
-    Status = EStatus::Failed;
+    State = EStatus::Failed;
     Failure = Why;
 }
 
@@ -226,7 +252,7 @@ void UOnlinePlaySubsystem::SignIn(TFunction<void()> Then)
         return Then();
     }
 
-    Status = EStatus::SigningIn;
+    State = EStatus::SigningIn;
     const uint32 Attempt = Attempts;
     // EOS Connect logs in with a device ID: no Epic account and no browser.
     CreateDeviceId(
@@ -287,10 +313,14 @@ void UOnlinePlaySubsystem::CreateDeviceId(TFunction<void(bool bOk)> Done)
 #endif
 }
 
-void UOnlinePlaySubsystem::Host()
+void UOnlinePlaySubsystem::Host(const FString &Options)
 {
     Leave();
     bHost = true;
+    HostOptions = Options;
+    // The current place becomes the listen server; the title's own map when there is no world yet.
+    const UWorld *World = GetGameInstance()->GetWorld();
+    HostMap = World ? World->GetOutermost()->GetName() : UGameMapsSettings::GetGameDefaultMap();
     SignIn([this]() { OpenRide(); });
 }
 
@@ -304,17 +334,17 @@ void UOnlinePlaySubsystem::OpenRide()
         UE_LOG(LogOnlinePlay, Warning, TEXT("No EOS P2P address to host on (got '%s')"), *Address);
         return Fail(EFailure::HostFailed);
     }
-    Status = EStatus::OpeningRide;
+    State = EStatus::OpeningRide;
     FRandomStream Random(FPlatformTime::Cycles() ^ GetTypeHash(Address));
-    Code = MakeCode(Random);
+    RideCode = MakeCode(Random);
 
     FCreateLobby::Params Params;
     Params.LocalAccountId = Account;
     Params.LocalName = LobbyName;
     Params.SchemaId = TEXT("LobbyBase");
-    Params.MaxMembers = MaxRiders;
+    Params.MaxMembers = LobbySize(HostOptions);
     Params.JoinPolicy = ELobbyJoinPolicy::PublicAdvertised;
-    Params.Attributes.Add(CodeAttribute, Code);
+    Params.Attributes.Add(CodeAttribute, RideCode);
     Params.Attributes.Add(HostAttribute, Address);
     Params.Attributes.Add(BucketAttribute, Bucket);
     const uint32 Attempt = Attempts;
@@ -340,12 +370,12 @@ void UOnlinePlaySubsystem::OpenRide()
                             return;
                         }
                         Watch(Created->LobbyId, Created->Members.Num());
-                        Status = EStatus::Hosting;
+                        State = EStatus::Hosting;
                         bTravelling = true;
-                        UE_LOG(LogOnlinePlay, Display, TEXT("Hosting ride %s"), *Code);
-                        // The host keeps riding on the trail, now as a listen server over EOS P2P.
-                        UGameplayStatics::OpenLevel(GetGameInstance(), FName(UGameMapsSettings::GetGameDefaultMap()),
-                                                    true, TEXT("listen"));
+                        UE_LOG(LogOnlinePlay, Display, TEXT("Hosting ride %s"), *RideCode);
+                        // The host keeps riding the same place, now as a listen server over EOS P2P.
+                        UGameplayStatics::OpenLevel(GetGameInstance(), FName(HostMap), true,
+                                                    ListenOptions(HostOptions));
                     });
 }
 
@@ -353,19 +383,19 @@ void UOnlinePlaySubsystem::Join(const FString &Typed)
 {
     Leave();
     bHost = false;
-    Code = NormalizeCode(Typed);
-    if (!IsCode(Code))
+    RideCode = NormalizeCode(Typed);
+    if (!IsCode(RideCode))
         return Fail(EFailure::NoRide);
     SignIn([this]() { FindRide(); });
 }
 
 void UOnlinePlaySubsystem::FindRide()
 {
-    Status = EStatus::FindingRide;
+    State = EStatus::FindingRide;
     FFindLobbies::Params Params;
     Params.LocalAccountId = Account;
     Params.MaxResults = 4;
-    Params.Filters.Add({CodeAttribute, ESchemaAttributeComparisonOp::Equals, Code});
+    Params.Filters.Add({CodeAttribute, ESchemaAttributeComparisonOp::Equals, RideCode});
     const uint32 Attempt = Attempts;
     Services->GetLobbiesInterface()
         ->FindLobbies(MoveTemp(Params))
@@ -426,9 +456,9 @@ void UOnlinePlaySubsystem::TravelToHost(const FString &HostAddress)
     APlayerController *Player = GetGameInstance()->GetFirstLocalPlayerController();
     if (Url.IsEmpty() || !Player)
         return Fail(EFailure::JoinFailed);
-    Status = EStatus::Connecting;
+    State = EStatus::Connecting;
     bTravelling = true;
-    UE_LOG(LogOnlinePlay, Display, TEXT("Joining ride %s at %s"), *Code, *Url);
+    UE_LOG(LogOnlinePlay, Display, TEXT("Joining ride %s at %s"), *RideCode, *Url);
     Player->ClientTravel(Url, TRAVEL_Absolute);
 }
 
@@ -461,7 +491,7 @@ void UOnlinePlaySubsystem::ResetLobby()
         ILobbiesPtr Lobbies = Services->GetLobbiesInterface();
         const FLobbyId Left = Lobby;
         const FAccountId Me = Account;
-        if (Status == EStatus::Hosting)
+        if (State == EStatus::Hosting)
         {
             // Hide the lobby first: leaving hands it to a friend, and a new joiner would then find
             // a code that points at a host who has gone.
@@ -481,9 +511,10 @@ void UOnlinePlaySubsystem::Leave()
 {
     ++Attempts;
     ResetLobby();
-    Status = EStatus::Idle;
+    State = EStatus::Idle;
     Failure = EFailure::None;
-    Code.Empty();
+    RideCode.Empty();
+    HostOptions.Empty();
 }
 
 void UOnlinePlaySubsystem::WorldReady(UWorld &World)
@@ -491,35 +522,35 @@ void UOnlinePlaySubsystem::WorldReady(UWorld &World)
     if (World.WorldType != EWorldType::Game || World.GetNetMode() == NM_DedicatedServer)
         return;
     const ENetMode Mode = World.GetNetMode();
-    if (Status == EStatus::Hosting && bTravelling)
+    if (State == EStatus::Hosting && bTravelling)
     {
         bTravelling = false;
         if (Mode != NM_ListenServer)
             Fail(EFailure::HostFailed);
     }
-    else if (Status == EStatus::Connecting && Mode == NM_Client)
+    else if (State == EStatus::Connecting && Mode == NM_Client)
     {
         bTravelling = false;
-        Status = EStatus::Joined;
+        State = EStatus::Joined;
     }
-    else if ((Status == EStatus::Hosting || Status == EStatus::Joined) && Mode == NM_Standalone)
+    else if ((State == EStatus::Hosting || State == EStatus::Joined) && Mode == NM_Standalone)
         // Back at the title after leaving or losing the ride.
         Leave();
 }
 
 void UOnlinePlaySubsystem::NetworkFailure(UWorld *, UNetDriver *, ENetworkFailure::Type, const FString &Why)
 {
-    if (Status == EStatus::Connecting)
+    if (State == EStatus::Connecting)
         Fail(EFailure::JoinFailed);
-    else if (Status == EStatus::Joined)
+    else if (State == EStatus::Joined)
         Fail(EFailure::Lost);
 }
 
 void UOnlinePlaySubsystem::TravelFailure(UWorld *, ETravelFailure::Type, const FString &)
 {
-    if (Status == EStatus::Connecting)
+    if (State == EStatus::Connecting)
         Fail(EFailure::JoinFailed);
-    else if (Status == EStatus::Hosting && bTravelling)
+    else if (State == EStatus::Hosting && bTravelling)
         Fail(EFailure::HostFailed);
 }
 
