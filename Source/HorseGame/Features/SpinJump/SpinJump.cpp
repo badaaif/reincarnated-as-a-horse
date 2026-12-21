@@ -25,6 +25,8 @@ void USpinJump::BeginPlay()
 {
     Super::BeginPlay();
     auto* Horse = CastChecked<AHorseRunner>(GetOwner());
+    // Sample the first tap before movement changes the horse to falling.
+    Horse->GetCharacterMovement()->AddTickPrerequisiteComponent(this);
     TakeoffZ = Horse->GetActorLocation().Z;
     Horse->MovementModeChangedDelegate.AddDynamic(this, &USpinJump::MovementChanged);
 }

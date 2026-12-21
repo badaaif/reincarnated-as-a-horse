@@ -18,7 +18,7 @@ constexpr float GroundRequestAt = 6;
 constexpr float HoldJump = .1f;
 
 // How far the posed head is turned from its rest rotation relative to the poll.
-float HeadTurn(const UNaqeebMesh& Mesh)
+float HeadTurn(UNaqeebMesh& Mesh)
 {
     const USkeletalMesh* Model = Mesh.GetSkeletalMeshAsset();
     if (!Model)
