@@ -23,14 +23,14 @@ join(){
 ./Tools/server.sh run -PastureFeatures=$features -PlanetSeed="${SEED:-73}" -PlanetStep="${STEP:-240}" ${ANCHOR:+-PlanetAnchor=$ANCHOR} >"$dir/host" 2>&1 &
 pids+=($!)
 waitlog host "listening on port $PORT"
-waitlog host 'PlanetGround readout'
+waitlog host 'PlanetGround readout at'
 join one; join two
-for p in one two; do waitlog $p 'PlanetGround readout'; waitlog $p 'FieldMarkers placed'; done
+for p in one two; do waitlog $p 'PlanetGround readout at'; waitlog $p 'FieldMarkers placed'; done
 join late
-waitlog late 'PlanetGround readout'
+waitlog late 'PlanetGround readout at'
 waitlog late 'FieldMarkers placed'
 all=("$dir"/{host,one,two,late})
-if grep -h 'PlanetGround cannot place\|GenerationField refused\|GenerationField patch .* failed' "${all[@]}"; then exit 1; fi
+if grep -h 'PlanetGround desync\|PlanetGround cannot place\|GenerationField refused\|GenerationField patch .* failed' "${all[@]}"; then exit 1; fi
 worlds=$(grep -ho 'PlanetGround snapshot.* world [0-9a-f]*' "${all[@]}" | sed 's/.* world //' | sort -u)
 sums=$(grep -ho 'GenerationField built.*checksum [0-9a-f]*' "${all[@]}" | sed 's/.*checksum //' | sort -u)
 test "$(grep -l 'PlanetGround snapshot' "${all[@]}" | wc -l)" = 4
@@ -38,5 +38,5 @@ test "$(echo "$worlds" | wc -l)" = 1
 test "$(grep -l 'GenerationField built' "${all[@]}" | wc -l)" = 4
 test "$(echo "$sums" | wc -l)" = 1
 test "$(grep -ho 'FieldMarkers placed [0-9]*' "$dir"/{one,two,late} | sort -u | wc -l)" = 1
-grep -h 'PlanetGround readout' "$dir/host" | head -1
+grep -h 'PlanetGround readout at' "$dir/host" | head -1
 echo "four processes simulated world $worlds and built field $sums; markers agree"

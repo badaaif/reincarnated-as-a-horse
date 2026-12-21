@@ -62,8 +62,9 @@ const auto Plans = biome::planArea(Field, biome::single(biome::alpineMeadow()), 
 
 `-PastureFeatures=GenerationField,PlanetGround` on the server and every client replaces the generation field's ground with planet ground framed onto the arena. Every layer that reads the field, such as markers, cover and biome recipes, follows without changes.
 
-- **Server flags:** `-PlanetSeed=73 -PlanetDepth=4 -PlanetStep=240 -PlanetAnchor=face,u,v`. Without `-PlanetAnchor` the server uses `temperate()`. It refuses an anchor in the sea and falls back to the temperate one.
-- **Replication:** the server replicates the seed, depth, step and resolved anchor once (`COND_InitialOnly`). Every peer simulates that snapshot once (about 250 ms at depth 4, on the game thread at load) and installs the ground before the field builds. The field waits for it through `UGenerationFieldFeature::SetSource`, a small shared hook.
+- **Server flags:** `-PlanetSeed=73 -PlanetDepth=4 -PlanetStep=240 -PlanetAnchor=face,u,v`. Without `-PlanetAnchor` the server uses `temperate()`. It checks the anchor with the `-FieldPatches` count, refuses one in the sea and falls back to the temperate one. If the temperate anchor cannot be placed either, it logs an error and every peer keeps the test ground. The field checks again with its real patch count when it builds.
+- **Replication:** the server replicates the seed, depth, step and resolved anchor once (`COND_InitialOnly`). It also replicates the digest of the world it simulated. The server simulates once at startup, before the actor replicates, because the anchor and digest go out in the first bunch. Clients simulate on a background task (about 250 ms at depth 4) and install on the game thread when it finishes, so a late joiner does not freeze. The field waits for it through `UGenerationFieldFeature::SetSource`, a small shared hook.
+- **Desync:** the simulation uses `sin`, `pow` and `log` over hundreds of chaotic ticks, so a client on another platform or C runtime can reach a different world. A client whose digest differs from the server's logs `PlanetGround desync` and refuses the planet ground. Its field stays unbuilt, so its horse stands on the arena floor that planet ground rests on, instead of on test ground that differs everywhere. Keep server and clients on one platform until the simulation is deterministic.
 - **Logs:** each peer logs `PlanetGround snapshot … world <digest>` and a readout at the field centre. The field logs its checksum as before.
 - **Readout:** the console command `PlanetGround.Readout [X Y]` logs what the simulation says under your horse: face, u, v, cell, elevation, temperature, rain, soil, groundwater, sediment, fine relief and the field's weights.
 - **Session test:** `Tools/PlanetGround/test-session.sh` runs a host, two clients and a late joiner. All four must report the same world digest and field checksum, and the clients the same marker count.
@@ -119,7 +120,7 @@ Seed 73 at step 240, temperate site, 2 × 1 patches:
 
 ## Limits
 
-- **Snapshot cost:** each peer simulates on the game thread while loading (about 250 ms at depth 4). The 80 FPS check has not run.
+- **Snapshot cost:** the server simulates on the game thread at startup and clients on a background task (about 250 ms at depth 4, 1.7 s at depth 5). The 80 FPS check has not run.
 - **Tree trunks** keep clear of the fixture's path line even on raw planet patches, because the woodland planner reads the layout's path geometry directly. The arena framing draws that path, so it matches there.
 - **Sea threshold:** a region is refused when more than half of its samples are below sea level. Shores with less water are kept.
 - **Whole-region entry and streaming** belong to #27 and #72.

@@ -36,7 +36,8 @@ APlanetGroundSnapshot::APlanetGroundSnapshot()
 {
     bReplicates = true;
     bAlwaysRelevant = true;
-    PrimaryActorTick.bCanEverTick = false;
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false; // Only while a client's simulation runs.
 }
 
 void APlanetGroundSnapshot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -48,6 +49,7 @@ void APlanetGroundSnapshot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
     DOREPLIFETIME_CONDITION(APlanetGroundSnapshot, Face, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(APlanetGroundSnapshot, U, COND_InitialOnly);
     DOREPLIFETIME_CONDITION(APlanetGroundSnapshot, V, COND_InitialOnly);
+    DOREPLIFETIME_CONDITION(APlanetGroundSnapshot, WorldDigest, COND_InitialOnly);
 }
 
 void APlanetGroundSnapshot::Configure(const PlanetGroundArt::FRequest& Request)
@@ -55,15 +57,27 @@ void APlanetGroundSnapshot::Configure(const PlanetGroundArt::FRequest& Request)
     Seed = Request.Seed;
     Depth = Request.Depth;
     Step = Request.Step;
+    // The server simulates here, before the actor first replicates, because the anchor and the
+    // digest go out in the initial bunch. That happens once at startup, before anyone joins.
     Simulated = planetground::simulate(Seed, Depth, Step);
+    WorldDigest = uint64(planetground::digest(Simulated));
+    // Check the anchor with the patch count the field will build, so a refusal shows up here and
+    // not only as test ground later. The field may still be configured differently by a caller;
+    // UPlanetGroundFeature::Fill checks again with the real count.
+    const genfield::Layout FieldLayout = GenerationFieldMesh::FromCommandLine(FCommandLine::Get()).layout;
+    const FIntPoint Patches(FieldLayout.patchesX, FieldLayout.patchesY);
+    auto Check = [&](const planetground::Anchor& A) { return planetground::place(Simulated, A, {}, Patches.X, Patches.Y); };
     planetground::Anchor Anchor = Request.bHasAnchor ? Request.Anchor : planetground::temperate(Simulated);
     if (Request.bHasAnchor)
-        if (const planetground::Placed Check = planetground::place(Simulated, Anchor); !Check.ok())
+        if (const planetground::Placed Placed = Check(Anchor); !Placed.ok())
         {
-            UE_LOG(LogTemp, Warning, TEXT("PlanetGround refused -PlanetAnchor=%d,%f,%f: %s. Using the temperate anchor."), Anchor.face, Anchor.u,
-                   Anchor.v, UTF8_TO_TCHAR(Check.error.c_str()));
+            UE_LOG(LogTemp, Warning, TEXT("PlanetGround refused -PlanetAnchor=%d,%f,%f for %dx%d patches: %s. Using the temperate anchor."),
+                   Anchor.face, Anchor.u, Anchor.v, Patches.X, Patches.Y, UTF8_TO_TCHAR(Placed.error.c_str()));
             Anchor = planetground::temperate(Simulated);
         }
+    if (const planetground::Placed Placed = Check(Anchor); !Placed.ok())
+        UE_LOG(LogTemp, Error, TEXT("PlanetGround cannot place the anchor face %d u %f v %f for %dx%d patches either: %s. Every peer will keep the test ground."),
+               Anchor.face, Anchor.u, Anchor.v, Patches.X, Patches.Y, UTF8_TO_TCHAR(Placed.error.c_str()));
     Face = uint8(Anchor.face);
     U = Anchor.u;
     V = Anchor.v;
@@ -72,16 +86,55 @@ void APlanetGroundSnapshot::Configure(const PlanetGroundArt::FRequest& Request)
 void APlanetGroundSnapshot::BeginPlay()
 {
     Super::BeginPlay();
-    // A client receives the initial properties before BeginPlay. The simulation is deterministic,
-    // so every peer reaches the same world; the log's world digest lets a session test compare.
-    const double Start = FPlatformTime::Seconds();
-    planetground::Snapshot Snap = Simulated.world ? Simulated : planetground::simulate(Seed, Depth, Step);
-    Simulated = {};
+    SimulationStart = FPlatformTime::Seconds();
+    if (Simulated.world)
+    {
+        // The server simulated in Configure.
+        Finish(MoveTemp(Simulated), 0);
+        Simulated = {};
+        return;
+    }
+    // A client receives the initial properties before BeginPlay. Simulating takes about 250 ms at
+    // the default depth and seconds at the deepest, so it runs on a background task that captures
+    // only the three numbers it needs. The field waits for its source meanwhile.
+    const uint32 S = Seed;
+    const int32 D = Depth;
+    const int32 T = Step;
+    Simulation = UE::Tasks::Launch(
+        UE_SOURCE_LOCATION, [S, D, T] { return planetground::simulate(S, D, T); }, UE::Tasks::ETaskPriority::BackgroundNormal);
+    SetActorTickEnabled(true);
+}
+
+void APlanetGroundSnapshot::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!Simulation.IsValid() || !Simulation.IsCompleted())
+        return;
+    SetActorTickEnabled(false);
+    planetground::Snapshot Snap = Simulation.GetResult();
+    Simulation = {};
+    Finish(MoveTemp(Snap), FPlatformTime::Seconds() - SimulationStart);
+}
+
+void APlanetGroundSnapshot::Finish(planetground::Snapshot Snap, double Seconds)
+{
+    const uint64 Mine = uint64(planetground::digest(Snap));
+    const bool bClient = GetNetMode() == NM_Client;
     UE_LOG(LogTemp, Display, TEXT("PlanetGround snapshot seed %u depth %d step %d face %d u %.7f v %.7f world %016llx in %.0f ms on %s"), Seed,
-           Depth, Step, int32(Face), U, V, uint64(planetground::digest(Snap)), (FPlatformTime::Seconds() - Start) * 1000,
-           GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"));
-    if (UPlanetGroundFeature* Feature = GetWorld()->GetSubsystem<UPlanetGroundFeature>())
-        Feature->Install(MoveTemp(Snap), {int32(Face), U, V});
+           Depth, Step, int32(Face), U, V, Mine, Seconds * 1000, bClient ? TEXT("client") : TEXT("server"));
+    UPlanetGroundFeature* Feature = GetWorld() ? GetWorld()->GetSubsystem<UPlanetGroundFeature>() : nullptr;
+    if (!Feature)
+        return;
+    if (bClient && Mine != WorldDigest)
+    {
+        UE_LOG(LogTemp, Error,
+               TEXT("PlanetGround desync: this client simulated world %016llx but the server has %016llx. Refusing planet ground; ")
+                   TEXT("the generation field stays unbuilt here. Server and clients must share a platform until the simulation is deterministic."),
+               Mine, WorldDigest);
+        Feature->Refuse();
+        return;
+    }
+    Feature->Install(MoveTemp(Snap), {int32(Face), U, V});
 }
 
 void UPlanetGroundFeature::Initialize(FSubsystemCollectionBase& Collection)
@@ -116,6 +169,14 @@ void UPlanetGroundFeature::OnWorldBeginPlay(UWorld& World)
     Spawned->FinishSpawning(FTransform::Identity);
 }
 
+void UPlanetGroundFeature::Refuse()
+{
+    Snap = {};
+    Arena = {};
+    ArenaPatches = FIntPoint::ZeroValue;
+    bDesynced = true;
+}
+
 void UPlanetGroundFeature::Install(planetground::Snapshot InSnapshot, const planetground::Anchor& InAnchor)
 {
     Snap = MoveTemp(InSnapshot);
@@ -123,6 +184,7 @@ void UPlanetGroundFeature::Install(planetground::Snapshot InSnapshot, const plan
     Arena = {};
     ArenaPatches = FIntPoint::ZeroValue;
     bRefused = false;
+    bDesynced = false;
     // If the field already exists it is waiting for this; otherwise its BeginPlay will ask.
     if (AGenerationField* Field = AGenerationField::Find(GetWorld()))
         Field->Refresh();
@@ -130,8 +192,8 @@ void UPlanetGroundFeature::Install(planetground::Snapshot InSnapshot, const plan
 
 bool UPlanetGroundFeature::Fill(genfield::Field& Next)
 {
-    if (!Snap.world)
-        return false; // Wait for the snapshot.
+    if (bDesynced || !Snap.world)
+        return false; // Wait for the snapshot, or forever if this peer's world differs from the server's.
     if (bRefused)
         return true; // Keep the fixture ground rather than build nothing.
     const FIntPoint Patches(Next.layout.patchesX, Next.layout.patchesY);
@@ -145,6 +207,8 @@ bool UPlanetGroundFeature::Fill(genfield::Field& Next)
             bRefused = true;
             return true;
         }
+        // Arena keeps one Ground for this snapshot and patch count, so every later call hands the
+        // field the same shared pointer and AGenerationField::Refresh does not rebuild for nothing.
         Arena = planetground::toArena(Placed.field, Next.layout);
         ArenaPatches = Patches;
     }

@@ -4,6 +4,7 @@
 #include "Features/PlanetGround/PlanetGround.h"
 #include "Foundation/PastureFeature.h"
 #include "GameFramework/Actor.h"
+#include "Tasks/Task.h"
 #include "PlanetGroundActor.generated.h"
 
 // The Unreal side of planet ground. PlanetGround.h owns the numbers; see Tools/PlanetGround/README.md.
@@ -23,8 +24,14 @@ HORSEGAME_API FRequest FromCommandLine(const TCHAR* CommandLine);
 } // namespace PlanetGroundArt
 
 // The chosen snapshot, replicated once. The server resolves the anchor; every peer simulates the
-// same seed, depth and step once, then hands the generation field its ground. Only six numbers
+// same seed, depth and step once, then hands the generation field its ground. Only seven numbers
 // cross the network, so a late joiner builds the same ground and collision.
+//
+// Clients simulate on a background task and install on the game thread when it finishes. The
+// server also replicates the digest of the world it simulated; a client whose world differs (a
+// different C runtime or FMA rounding grew into different heights) refuses it, so it never builds
+// collision the server does not have. That client's field stays unbuilt: its horse stands on the
+// arena floor, which planet ground rests on, rather than on test ground that differs everywhere.
 UCLASS()
 class HORSEGAME_API APlanetGroundSnapshot : public AActor
 {
@@ -32,6 +39,7 @@ class HORSEGAME_API APlanetGroundSnapshot : public AActor
 public:
     APlanetGroundSnapshot();
     virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
     virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
     // Server only, before BeginPlay. Simulates the request and resolves its anchor.
@@ -50,9 +58,17 @@ private:
     double U = 0;
     UPROPERTY(Replicated)
     double V = 0;
+    // planetground::digest of the server's world. Zero only before Configure.
+    UPROPERTY(Replicated)
+    uint64 WorldDigest = 0;
+
+    void Finish(planetground::Snapshot Snap, double Seconds);
 
     // Set on the server by Configure, so it does not simulate twice.
     planetground::Snapshot Simulated;
+    // A client's simulation, polled by Tick until it completes.
+    UE::Tasks::TTask<planetground::Snapshot> Simulation;
+    double SimulationStart = 0;
 };
 
 // Opt-in: -PastureFeatures=GenerationField,PlanetGround on the server and every client. Replaces
@@ -69,6 +85,10 @@ public:
 
     // Called by the snapshot actor on each peer once it holds the world.
     void Install(planetground::Snapshot InSnapshot, const planetground::Anchor& InAnchor);
+    // Called instead of Install when this peer's world differs from the server's. The field then
+    // stays unbuilt on this peer.
+    void Refuse();
+    bool IsDesynced() const { return bDesynced; }
 
     bool IsReady() const { return Snap.world != nullptr; }
     const planetground::Snapshot& GetSnapshot() const { return Snap; }
@@ -88,5 +108,6 @@ private:
     genfield::Field Arena;
     FIntPoint ArenaPatches = FIntPoint::ZeroValue;
     bool bRefused = false;
+    bool bDesynced = false;
     bool bReadoutQueued = false;
 };
