@@ -987,6 +987,14 @@ int32 STrailMenu::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
         const FSlot& At = Placed[I];
         const bool bOn = I == Selected;
         const FLinearColor Ink = bOn ? FLinearColor::Black : FLinearColor::White;
+        // Herd rows reach past the wash into bright scenery, so each sits on a dark plate in the bar's shape.
+        if (!bOn && R.Kind == EKind::Entry)
+        {
+            const FLinearColor Plate(.001f, .005f, .004f, .72f);
+            Box(48, At.Y, At.W - 25, At.H, Plate);
+            for (int J = 0; J < 25; ++J)
+                Box(48 + At.W - 25 + J, At.Y, 1, At.H * (1 - .34f * (J + 1) / 25), Plate);
+        }
         if (bOn)
         {
             // The lime bar with its cut corner: the right edge drops to two thirds, then cuts back 25.
@@ -1063,7 +1071,7 @@ int32 STrailMenu::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
             if (!(Who.bHost && Who.bYou) && !(Who.bHost && Player->GetNetMode() == NM_ListenServer))
                 Meta += (Meta.IsEmpty() ? TEXT("") : TEXT("      ")) + FString::Printf(TEXT("%d MS"), Who.Ping);
             Label(48 + At.W - 40 - Width(19, Meta), At.Y + Centre(At.H, 19), 19, Meta,
-                  bOn ? FLinearColor::Black : FLinearColor(1, 1, 1, .7f));
+                  bOn ? FLinearColor::Black : FLinearColor(1, 1, 1, .9f));
             break;
         }
         }
