@@ -38,7 +38,7 @@ Before changing gameplay code, read [Build a slice](docs/slices.md). Keep a slic
 
 Use **low-poly diorama** for the horse, other characters, props, and environments. Build miniature scenes with simple geometric forms, broad color areas, and soft lighting that separates overlapping shapes.
 
-Use the existing Naqeeb model as a reference for equine proportions, rigging, and gait timing. Translate its anatomy into a few distinct planes and keep the mane, tail, and legs readable in silhouette.
+Read [Character Art](.agents/skills/character-art/SKILL.md) before designing, building or reviewing a playable character, NPC, animal or creature. Use it for character revisions too, including faces, materials, outfits, rigging and animation.
 
 Review visual changes from the gameplay camera. At normal play size, the horse should stand out from the terrain, the path ahead should be clear, and players should be able to distinguish the walk, trot, and gallop.
 
