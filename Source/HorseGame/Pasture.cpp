@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -149,9 +150,21 @@ void AHorseRunner::Tick(float DeltaSeconds)
     if (!PC || !PC->IsLocalController())
         return;
     const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four};
-    for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); ++I)
-        if (PC->WasInputKeyJustPressed(Keys[I]))
-            RequestGait(static_cast<EHorseGait>(I));
+    // Event indices preserve the actual input order when taps share a frame.
+    struct FGaitPress { uint32 Order; EHorseGait Value; };
+    TArray<FGaitPress, TInlineAllocator<4>> Presses;
+    if (PC->PlayerInput)
+        for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); ++I)
+            if (const auto* Key = PC->PlayerInput->GetKeyState(Keys[I]))
+                for (uint32 Order : Key->EventCounts[IE_Pressed])
+                    Presses.Add({Order, static_cast<EHorseGait>(I)});
+    Presses.Sort([](const FGaitPress& A, const FGaitPress& B) { return A.Order < B.Order; });
+    for (const auto& Press : Presses)
+        if (Gait != Press.Value)
+        {
+            RequestGait(Press.Value);
+            GaitSelected.Broadcast(Gait);
+        }
     const float Forward = PC->IsInputKeyDown(EKeys::W) && !PC->IsInputKeyDown(EKeys::S);
     const float Turn = PC->IsInputKeyDown(EKeys::D) - PC->IsInputKeyDown(EKeys::A);
     auto* Movement = CastChecked<URidingMovement>(GetCharacterMovement());

@@ -35,17 +35,23 @@ enum class EHorseGait : uint8 { Walk, Trot, Canter, Gallop };
 
 struct FRidingJumpBuffer
 {
-    float Remaining = 0;
+    // A press is sampled after this frame's input interval but before its
+    // movement. Both the press-to-poll and press-to-landing intervals must fit.
+    float InputLeft = 0, MovementLeft = 0;
     bool Consume(bool Pressed, bool Grounded, float Dt)
     {
         if (Pressed)
-            Remaining = .15f;
-        else if (!Grounded)
-            Remaining = FMath::Max(0.f, Remaining - Dt);
-        if (!Grounded || Remaining <= 0)
+            InputLeft = MovementLeft = .15f;
+        else
+            InputLeft = FMath::Max(0.f, InputLeft - Dt);
+        if (!Grounded)
+        {
+            MovementLeft = FMath::Max(0.f, MovementLeft - Dt);
             return false;
-        Remaining = 0;
-        return true;
+        }
+        const bool Queued = FMath::Min(InputLeft, MovementLeft) > UE_SMALL_NUMBER;
+        InputLeft = MovementLeft = 0;
+        return Queued;
     }
 };
 
@@ -67,6 +73,10 @@ public:
 
     // Maximum ground speed of a gait in Unreal units per second.
     static float GaitSpeed(EHorseGait Gait);
+
+    // Input edges are local. Movement replay and replication update state only.
+    DECLARE_MULTICAST_DELEGATE_OneParam(FGaitSelected, EHorseGait);
+    FGaitSelected GaitSelected;
 
     // Visual integration points for Ride Naqeeb. Gameplay never reads these.
     USpringArmComponent* GetBoom() const { return Boom; }

@@ -24,7 +24,7 @@ for attempt in {1..90}; do
 done
 grep -i "listening on port $PORT" "$logs/host"
 for client in one two; do
-    Tools/server.sh join "127.0.0.1:$PORT" -PastureFeatures="$features" -nullrhi -nosound -unattended -stdout -FullStdOutLogOutput -ExecCmds="t.MaxFPS 60" >"$logs/$client" 2>&1 &
+    Tools/server.sh join "127.0.0.1:$PORT" -PastureFeatures="$features" -nullrhi -nosound -unattended -stdout -FullStdOutLogOutput -ExecCmds="t.MaxFPS ${PROBE_FPS:-60}" >"$logs/$client" 2>&1 &
     pids+=("$!")
 done
 # These probes report independent outcomes on the driven and observed horses.
