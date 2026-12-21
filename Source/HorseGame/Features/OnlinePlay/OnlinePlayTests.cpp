@@ -1,5 +1,9 @@
 #include "Engine/EngineBaseTypes.h"
 #include "Features/OnlinePlay/OnlinePlay.h"
+#include "Features/TrailMenu/FieldRides.h"
+#include "Engine/GameInstance.h"
+#include "Kismet/GameplayStatics.h"
+#include "UObject/Package.h"
 #include "Misc/AutomationTest.h"
 #include "Online/OnlineErrorDefinitions.h"
 
@@ -72,6 +76,73 @@ bool FOnlinePlayHostOptionsTest::RunTest(const FString &)
     TestEqual(TEXT("max players survives"), FString(Url.GetOption(TEXT("MaxPlayers="), TEXT(""))), FString(TEXT("3")));
     TestEqual(TEXT("field name survives"), FString(Url.GetOption(TEXT("FieldName="), TEXT(""))),
               FString(TEXT("BAYLEY'S FIELD")));
+    // The game mode and Trail Menu read the server's options string, rebuilt from the parsed URL.
+    FString ServerOptions;
+    for (const FString &Op : Url.Op)
+        ServerOptions += TEXT("?") + Op;
+    TestEqual(TEXT("game session reads MaxPlayers"), UGameplayStatics::ParseOption(ServerOptions, TEXT("MaxPlayers")),
+              FString(TEXT("3")));
+    TestEqual(TEXT("menu reads FieldName with its space and apostrophe"),
+              UGameplayStatics::ParseOption(ServerOptions, TEXT("FieldName")), FString(TEXT("BAYLEY'S FIELD")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FOnlinePlayFieldRidesTest, "HorseGame.OnlinePlay.FieldRides",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FOnlinePlayFieldRidesTest::RunTest(const FString &)
+{
+    FFieldRides &Rides = FFieldRides::Get();
+    const FFieldRides Saved = Rides;
+    Rides.Reset();
+
+    // A game-instance subsystem must live inside a game instance.
+    UGameInstance *Game = NewObject<UGameInstance>(GetTransientPackage());
+    UOnlinePlaySubsystem *Online = NewObject<UOnlinePlaySubsystem>(Game);
+    Online->Register();
+    TestTrue(TEXT("registered"), Rides.Registered());
+    TestTrue(TEXT("IsConfigured"), (bool)Rides.IsConfigured);
+    TestTrue(TEXT("Host"), (bool)Rides.Host);
+    TestTrue(TEXT("Join"), (bool)Rides.Join);
+    TestTrue(TEXT("Leave"), (bool)Rides.Leave);
+    TestTrue(TEXT("Code"), (bool)Rides.Code);
+    TestTrue(TEXT("Status"), (bool)Rides.Status);
+    TestTrue(TEXT("Busy"), (bool)Rides.Busy);
+    TestTrue(TEXT("Failed"), (bool)Rides.Failed);
+    TestTrue(TEXT("idle: no code"), Rides.Code().IsEmpty());
+    TestTrue(TEXT("idle: no status"), Rides.Status().IsEmpty());
+    TestFalse(TEXT("idle: not busy"), Rides.Busy());
+    TestFalse(TEXT("idle: not failed"), Rides.Failed());
+
+    if (!UOnlinePlaySubsystem::HasCredentials())
+    {
+        // Without .env.eos the menu falls back to IP play and shows its own set-up hint.
+        TestFalse(TEXT("not configured without keys"), Rides.IsConfigured());
+        TestFalse(TEXT("menu stays on IP"), Rides.Online());
+        Rides.Join(TEXT("H7K3QX"));
+        TestTrue(TEXT("join without keys fails"), Rides.Failed());
+        TestEqual(TEXT("and says why"), Rides.Status(), FString(TEXT("ONLINE PLAY NOT SET UP")));
+        TestFalse(TEXT("not busy after failing"), Rides.Busy());
+        TestTrue(TEXT("no code after failing"), Rides.Code().IsEmpty());
+        Rides.Leave();
+        TestFalse(TEXT("leave clears the failure"), Rides.Failed());
+        TestTrue(TEXT("leave clears the status"), Rides.Status().IsEmpty());
+    }
+
+    // Another instance shutting down leaves this registration alone.
+    NewObject<UOnlinePlaySubsystem>(NewObject<UGameInstance>(GetTransientPackage()))->Unregister();
+    TestTrue(TEXT("still registered"), Rides.Registered());
+
+    Online->Unregister();
+    TestFalse(TEXT("reset after Deinitialize"), Rides.Registered());
+    TestFalse(TEXT("Host cleared"), (bool)Rides.Host);
+    TestFalse(TEXT("Join cleared"), (bool)Rides.Join);
+    TestFalse(TEXT("Leave cleared"), (bool)Rides.Leave);
+    TestFalse(TEXT("Code cleared"), (bool)Rides.Code);
+    TestFalse(TEXT("Status cleared"), (bool)Rides.Status);
+    TestFalse(TEXT("Busy cleared"), (bool)Rides.Busy);
+    TestFalse(TEXT("Failed cleared"), (bool)Rides.Failed);
+
+    Rides = Saved;
     return true;
 }
 

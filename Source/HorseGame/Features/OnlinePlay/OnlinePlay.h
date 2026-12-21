@@ -80,7 +80,7 @@ class HORSEGAME_API UOnlinePlaySubsystem : public UGameInstanceSubsystem
     void Initialize(FSubsystemCollectionBase &Collection) override;
     void Deinitialize() override;
 
-    // The public API matches the TrailMenu slice's FFieldRides registry (see Initialize).
+    // The public API backs the Trail Menu's FFieldRides registry (Features/TrailMenu/FieldRides.h).
 
     // Signs in, opens a lobby with a fresh code, then reopens the current place as a listen server
     // with "listen?" + Options.
@@ -90,10 +90,10 @@ class HORSEGAME_API UOnlinePlaySubsystem : public UGameInstanceSubsystem
     // Leaves the lobby. A host also hides it from search first, so the code stops working.
     // Cancels a host or join still in progress. The caller travels back to the title itself.
     void Leave();
-    // The 6-character code friends type. Empty until hosting or riding in a joined ride.
+    // The 6-character code friends type. Empty until hosting.
     FString Code() const
     {
-        return State == OnlinePlay::EStatus::Hosting || State == OnlinePlay::EStatus::Joined ? RideCode : FString();
+        return State == OnlinePlay::EStatus::Hosting ? RideCode : FString();
     }
     // A short upper-case status or failure, such as "FINDING RIDE…". Empty when idle.
     FString Status() const;
@@ -126,8 +126,16 @@ class HORSEGAME_API UOnlinePlaySubsystem : public UGameInstanceSubsystem
         return FMath::Max(0, Members - 1);
     }
 
+    // False exactly when the EOS keys or Online Services EOS are missing. Starts the services the
+    // first time the keys are present.
+    bool IsConfigured();
     // EOS keys are present, from .env.eos through Tools/server.sh or a shared EOSSDK platform config.
-    static bool IsConfigured();
+    static bool HasCredentials();
+
+    // Fills every FFieldRides function with this subsystem; Unregister resets them if they are ours.
+    // Initialize and Deinitialize call these.
+    void Register();
+    void Unregister();
 
     // Called by UOnlinePlayFeature in every new game world.
     void WorldReady(UWorld &World);
@@ -164,6 +172,7 @@ class HORSEGAME_API UOnlinePlaySubsystem : public UGameInstanceSubsystem
     uint32 Attempts = 0;
     bool bTravelling = false;
     bool bHost = false;
+    bool bTriedServices = false;
 };
 
 // Tells the subsystem when a world starts, so it can confirm a host is listening or tidy up after

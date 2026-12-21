@@ -1,4 +1,5 @@
 #include "Features/OnlinePlay/OnlinePlay.h"
+#include "Features/TrailMenu/FieldRides.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -167,18 +168,7 @@ using namespace OnlinePlay;
 void UOnlinePlaySubsystem::Initialize(FSubsystemCollectionBase &Collection)
 {
     Super::Initialize(Collection);
-    // TODO(FieldRides): when Features/TrailMenu/FieldRides.h lands on main, include it and register
-    // this subsystem as the menu's online backend here:
-    //   FFieldRides &Rides = FFieldRides::Get();
-    //   Rides.IsConfigured = [] { return UOnlinePlaySubsystem::IsConfigured(); };
-    //   Rides.Host = [this](const FString &Options) { Host(Options); };
-    //   Rides.Join = [this](const FString &Typed) { Join(Typed); };
-    //   Rides.Leave = [this] { Leave(); };
-    //   Rides.Code = [this] { return Code(); };
-    //   Rides.Status = [this] { return Status(); };
-    //   Rides.Busy = [this] { return Busy(); };
-    //   Rides.Failed = [this] { return Failed(); };
-    // Deinitialize must clear them again with FFieldRides::Get().Reset().
+    Register();
     if (GEngine)
     {
         GEngine->OnNetworkFailure().AddUObject(this, &UOnlinePlaySubsystem::NetworkFailure);
@@ -188,8 +178,7 @@ void UOnlinePlaySubsystem::Initialize(FSubsystemCollectionBase &Collection)
 
 void UOnlinePlaySubsystem::Deinitialize()
 {
-    // TODO(FieldRides): call FFieldRides::Get().Reset() here, before this object goes away, so the
-    // menu never calls into a destroyed subsystem.
+    Unregister();
     if (GEngine)
     {
         GEngine->OnNetworkFailure().RemoveAll(this);
@@ -211,7 +200,64 @@ FString UOnlinePlaySubsystem::Status() const
     return State == EStatus::Failed ? FailureText(Failure) : OnlinePlay::StatusText(State);
 }
 
+namespace
+{
+// The subsystem whose functions FFieldRides holds, so a second game instance shutting down doesn't
+// unregister the first.
+TWeakObjectPtr<UOnlinePlaySubsystem> Registered;
+} // namespace
+
+void UOnlinePlaySubsystem::Register()
+{
+    FFieldRides &Rides = FFieldRides::Get();
+    const TWeakObjectPtr<UOnlinePlaySubsystem> Self(this);
+    Rides.IsConfigured = [Self] { return Self.IsValid() && Self->IsConfigured(); };
+    Rides.Host = [Self](const FString &Options)
+    {
+        if (Self.IsValid())
+            Self->Host(Options);
+    };
+    Rides.Join = [Self](const FString &Code)
+    {
+        if (Self.IsValid())
+            Self->Join(Code);
+    };
+    Rides.Leave = [Self]
+    {
+        if (Self.IsValid())
+            Self->Leave();
+    };
+    Rides.Code = [Self] { return Self.IsValid() ? Self->Code() : FString(); };
+    Rides.Status = [Self] { return Self.IsValid() ? Self->Status() : FString(); };
+    Rides.Busy = [Self] { return Self.IsValid() && Self->Busy(); };
+    Rides.Failed = [Self] { return Self.IsValid() && Self->Failed(); };
+    Registered = this;
+}
+
+void UOnlinePlaySubsystem::Unregister()
+{
+    if (Registered.Get() != this)
+        return;
+    FFieldRides::Get().Reset();
+    Registered.Reset();
+}
+
 bool UOnlinePlaySubsystem::IsConfigured()
+{
+    if (!HasCredentials())
+        return false;
+    // Created once: OnlineServicesEOSGS makes the EOS platform and its P2P socket subsystem.
+    if (!Services && !bTriedServices)
+    {
+        bTriedServices = true;
+        Services = GetServices(EOnlineServices::Epic);
+        if (!Services)
+            UE_LOG(LogOnlinePlay, Warning, TEXT("EOS keys are set, but Online Services EOS did not start"));
+    }
+    return Services && Services->GetAuthInterface() && Services->GetLobbiesInterface();
+}
+
+bool UOnlinePlaySubsystem::HasCredentials()
 {
     FString ProductId;
     GConfig->GetString(TEXT("OnlineServices.EOS"), TEXT("ProductId"), ProductId, GEngineIni);
@@ -238,11 +284,7 @@ void UOnlinePlaySubsystem::SignIn(TFunction<void()> Then)
     Failure = EFailure::None;
     if (!IsConfigured())
         return Fail(EFailure::NotSetUp);
-    if (!Services)
-        Services = GetServices(EOnlineServices::Epic);
-    IAuthPtr Auth = Services ? Services->GetAuthInterface() : nullptr;
-    if (!Auth || !Services->GetLobbiesInterface())
-        return Fail(EFailure::NotSetUp);
+    IAuthPtr Auth = Services->GetAuthInterface();
 
     const FPlatformUserId User = FPlatformMisc::GetPlatformUserForUserIndex(0);
     TOnlineResult<FAuthGetLocalOnlineUserByPlatformUserId> Existing = Auth->GetLocalOnlineUserByPlatformUserId({User});
