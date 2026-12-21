@@ -31,6 +31,7 @@ Each slice owns one folder per kind of file, named after the slice in PascalCase
 | Slice | Source | Content | Feature name |
 | --- | --- | --- | --- |
 | Ride Naqeeb | `Source/HorseGame/Features/RideNaqeeb/` | `Content/Features/RideNaqeeb/` | `RideNaqeeb` |
+| Horse styles | `Source/HorseGame/Features/HorseStyles/` | `Content/Features/HorseStyles/` | `HorseStyles` |
 | Place a rail | `Source/HorseGame/Features/RailPlacement/` | `Content/Features/RailPlacement/` | `RailPlacement` |
 | Clear a rail | `Source/HorseGame/Features/RailScoring/` | `Content/Features/RailScoring/` | `RailScoring` |
 | Find the jump | `Source/HorseGame/Features/FindTheJump/` | `Content/Features/FindTheJump/` | `FindTheJump` |
@@ -43,6 +44,7 @@ Check existing bindings before choosing an input. Coordinate new shared bindings
 | --- | --- |
 | W A S D, 1–4, Space | Movement (foundation) |
 | C | Ride Naqeeb (camera) |
+| H, J, K, L | Horse styles (wardrobe slots) |
 | E, Q, R | Place a rail (place, remove, rotate) |
 
 ## Attach to the game
