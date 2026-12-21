@@ -29,6 +29,17 @@ After building, run `./Tools/test-server.sh` for an isolated loopback test on UD
 
 To build a gameplay slice in parallel with friends, see [Build a slice](docs/slices.md). It covers feature folders, the shared rail fixture and per-slice tests such as `./Tools/test-server.sh RailFixture RailJumpProbe`.
 
+## Play online
+
+One friend hosts a ride and gets a six-character code. Friends type the code and ride along. Epic Online Services (EOS) connects players directly where it can and through Epic's relay otherwise, so nobody forwards a port. Joining by IP keeps working.
+
+- **Set up once.** Save the six settings from the project owner in `.env.eos` at the repository root. See [the example](.env.eos.example). The menu, host and join scripts load them into a private, ignored Unreal profile. Keep both files out of Git. Remove `.env.eos` and `Config/Custom/HorseEOS/` to remove the local settings.
+- **Host a ride.** Run `./Tools/TrailMenu/play.sh`, choose OPEN A FIELD, set the name and size, then choose OPEN THE GATE. Press I to see or copy the code.
+- **Join a ride.** Choose JOIN FRIENDS and enter the six characters. The game signs in with a device ID. The host must stay in the game.
+- **Play by IP.** With missing or incomplete settings the menu can still host and join by IP. `./Tools/server.sh host` also starts a listen server for IP connections.
+
+Run `./Tools/test-unit.sh HorseGame.OnlinePlay` for codes, host options, travel addresses and messages, and `./Tools/test-server.sh --listen OnlinePlay ListenHostProbe` to check that a listen host and a client see each other gallop and jump. The probe runs over IP. A signed-in EOS ride needs two machines and is a manual check.
+
 ## Editor Hot Reload
 
 With this project open in Unreal Editor, run `./Tools/server.sh reload` after a C++ implementation change. Look for **Reload/Re-instancing Complete** in the editor log. Restart Play In Editor to recreate characters after setup changes. The usual `build` command lets Unreal detect a running editor. For reflected type changes or standalone testing, close the project, run `./Tools/server.sh build-cold`, then restart the server and clients. Standalone sessions do not receive editor patches.
