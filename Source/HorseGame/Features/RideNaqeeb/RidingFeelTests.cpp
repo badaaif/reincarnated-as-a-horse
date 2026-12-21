@@ -175,4 +175,47 @@ bool FRideRapid::RunTest(const FString&)
     }
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideCircle, "HorseGame.RideNaqeeb.CircularFollow", FeelFlags)
+bool FRideCircle::RunTest(const FString&)
+{
+    FVector Reference[4];
+    for (int Rate : {240, 144, 30, 2})
+    {
+        Riding::FFollow Follow;
+        Follow.Step(FVector::ZeroVector, 0, 0, false);
+        for (int I = 1; I <= 2 * Rate; ++I)
+        {
+            const double Angle = I * 1.5 * UE_DOUBLE_PI / Rate;
+            const double Radius = 772 / (1.5 * UE_DOUBLE_PI);
+            Follow.Step({Radius * FMath::Sin(Angle), Radius * (1 - FMath::Cos(Angle)), 0},
+                        FRotator::NormalizeAxis(270. * I / Rate), 1.f / Rate, false);
+            if (I % (Rate / 2) == 0)
+            {
+                const int Sample = 2 * I / Rate - 1;
+                if (Rate == 240)
+                    Reference[Sample] = Follow.Offset;
+                TestTrue(TEXT("Same arc lag every half second"), FVector::Dist(Reference[Sample], Follow.Offset) < .1);
+            }
+        }
+        TestTrue(TEXT("Yaw follows through wraparound"), FMath::Abs(Follow.YawOffset + 45) < .001);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideBurst, "HorseGame.RideNaqeeb.RapidRetarget", FeelFlags)
+bool FRideBurst::RunTest(const FString&)
+{
+    for (float Dt : {.01f, .03f})
+    {
+        Riding::FBlend B;
+        B.Step(0, .5f, 0, 0);
+        for (int I = 0; I < 30; ++I)
+            B.Step(1 + I % 3, Dt, 0, 0);
+        TestTrue(TEXT("Interrupted gaits release the old walk"), B.Weights[0] < (Dt < .02f ? .4f : .04f));
+        B.Step(5, .3f, 0, 0);
+        TestEqual(TEXT("Exact idle after the burst"), B.Weights[5], 1.f);
+    }
+    return true;
+}
 #endif

@@ -6,6 +6,7 @@
 #include "Features/RideNaqeeb/RidingFeel.h"
 #include "RideNaqeeb.generated.h"
 
+class ACharacter;
 class UAnimSequence;
 class UMaterialInterface;
 
@@ -63,6 +64,12 @@ private:
     float Phase = 0, Time = 0;
     float Roll = 0, Pitch = 0, Lift = 0, Fov = 90;
     float Cue = 0;
+    TArray<int32, TInlineAllocator<8>> GaitCues;
+    bool bTookOff = false;
+
+    UFUNCTION()
+    void MovementChanged(ACharacter* Character, EMovementMode Previous, uint8 PreviousCustomMode);
+    friend class URideNaqeebFeature;
     bool bMoving = false;
     int32 LastGait = -1;
 };

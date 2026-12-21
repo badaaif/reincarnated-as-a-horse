@@ -239,4 +239,225 @@ bool FRidingOrder::RunTest(const FString&)
     }
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideAirPath, "HorseGame.RideNaqeeb.AirPath", RidingFlags)
+bool FRideAirPath::RunTest(const FString&)
+{
+    for (int Turn : {0, 1, -1})
+    {
+        FVector Reference;
+        double Yaw = 0, Worst = 0;
+        for (int Rate : {240, 144, 120, 100, 80, 60, 30, 10, 2})
+        {
+            FRidingWorld S;
+            S.Move->Steering = Turn;
+            S.Move->Velocity = FVector(772, 0, 0);
+            S.Horse->Jump();
+            for (int I = 0; I < Rate * 2; ++I)
+            {
+                if (I == 1)
+                    S.Horse->StopJumping();
+                S.Horse->AddMovementInput(S.Horse->GetActorForwardVector().RotateAngleAxis(45. * Turn, FVector::UpVector));
+                S.Move->TickComponent(1.f / Rate, LEVELTICK_All, &S.Move->PrimaryComponentTick);
+                if (!I)
+                    TestTrue(TEXT("Jump leaves the ground even during a hitch"), S.Move->IsFalling() && S.Horse->GetActorLocation().Z > 90.15);
+            }
+            const FVector End = S.Horse->GetActorLocation();
+            if (Rate == 240)
+            {
+                Reference = End;
+                Yaw = S.Horse->GetActorRotation().Yaw;
+                TestTrue(TEXT("Reference travels and steers"), Turn ? Turn * End.Y > 100 : End.X > 1543);
+            }
+            const double Error = FVector::Dist(End, Reference);
+            const double TurnError = FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, S.Horse->GetActorRotation().Yaw));
+            Worst = FMath::Max(Worst, Error);
+            if (Error > 2 || TurnError > .5 || !S.Move->IsMovingOnGround())
+                AddError(FString::Printf(TEXT("Jump %d Hz steer %d: %.3f cm and %.3f degrees from 240 Hz"), Rate, Turn, Error, TurnError));
+        }
+        AddInfo(FString::Printf(TEXT("Jump steer %d worst endpoint error %.4f cm"), Turn, Worst));
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideWall, "HorseGame.RideNaqeeb.WallDescent", RidingFlags)
+bool FRideWall::RunTest(const FString&)
+{
+    for (int Rate : {30, 144, 240})
+    {
+        FRidingWorld S;
+        S.Box({500, 0, 180}, {5, 600, 180});
+        S.Move->Velocity = FVector(772, 0, 0);
+        S.Horse->Jump();
+        double Peak = 0, Closest = 0;
+        for (int I = 0; I < 3 * Rate; ++I)
+        {
+            if (I == 1)
+                S.Horse->StopJumping();
+            if (I < 2 * Rate)
+                S.Horse->AddMovementInput(FVector::ForwardVector);
+            S.Move->TickComponent(1.f / Rate, LEVELTICK_All, &S.Move->PrimaryComponentTick);
+            const FVector At = S.Horse->GetActorLocation();
+            Peak = FMath::Max(Peak, At.Z);
+            Closest = FMath::Max(Closest, At.X);
+            if ((I + 1) % Rate == 0)
+                TestTrue(TEXT("Wall allows descent and landing even with forward held"),
+                         S.Move->IsMovingOnGround() && At.Z < 91 && S.Move->Velocity.IsNearlyZero());
+        }
+        TestTrue(TEXT("Jump reaches wall without crossing"), Peak > 175 && Closest > 338 && Closest <= 339.01);
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideBodySweep, "HorseGame.RideNaqeeb.BodySweep", RidingFlags)
+bool FRideBodySweep::RunTest(const FString&)
+{
+    for (int Rate : {30, 144, 240})
+    {
+        FRidingWorld S;
+        S.Box({500, 0, 150}, {5, 600, 150});
+        S.Move->MoveUpdatedComponent({500, 0, 0}, FQuat::Identity, true);
+        S.Move->Steering = 1;
+        double Furthest = 0;
+        for (int I = 0; I < Rate; ++I)
+        {
+            S.Horse->AddMovementInput(S.Horse->GetActorForwardVector());
+            S.Move->TickComponent(1.f / Rate, LEVELTICK_All, &S.Move->PrimaryComponentTick);
+            Furthest = FMath::Max(Furthest, S.Horse->GetActorLocation().X +
+                156 * FMath::Abs(S.Horse->GetActorForwardVector().X) + 42 * FMath::Abs(S.Horse->GetActorRightVector().X));
+        }
+        TestTrue(TEXT("Whole torso clears the wall while pivoting"), Furthest <= 495.01);
+        TestTrue(TEXT("Can still steer away"), S.Horse->GetActorLocation().X < 300);
+
+        for (bool Boost : {false, true})
+        {
+            FRidingWorld Beam;
+            Beam.Box({120, 0, 240}, {5, 80, 1});
+            if (Boost)
+            {
+                Beam.Move->SetMovementMode(MOVE_Falling);
+                Beam.Move->Velocity = FVector(0, 0, FMath::Sqrt(2. * 980 * 200));
+            }
+            else
+                Beam.Horse->Jump();
+            double Top = 0;
+            for (int I = 0; I < 2 * Rate; ++I)
+            {
+                if (I == 1)
+                    Beam.Horse->StopJumping();
+                Beam.Move->TickComponent(1.f / Rate, LEVELTICK_All, &Beam.Move->PrimaryComponentTick);
+                Top = FMath::Max(Top, Beam.Horse->GetActorLocation().Z + 112);
+            }
+            TestTrue(TEXT("Vertical torso sweep stops under the beam and returns to ground"),
+                     Top > 235 && Top <= 239.01 && Beam.Move->IsMovingOnGround());
+        }
+    }
+    FRidingWorld Post;
+    Post.Box({130, 54, 130}, {1, 1, 40});
+    Post.Move->MoveUpdatedComponent(FVector::ZeroVector, FRotator(0, 45, 0).Quaternion(), true);
+    TestTrue(TEXT("Clear endpoints cannot skip a post inside the arc"), Post.Horse->GetActorRotation().Yaw < 10);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideObstruction, "HorseGame.RideNaqeeb.Obstruction", RidingFlags)
+bool FRideObstruction::RunTest(const FString&)
+{
+    for (bool Reduced : {false, true})
+    for (int Rate : {30, 144, 240})
+    {
+        FRidingWorld S;
+        S.World->GetSubsystem<URideNaqeebFeature>()->HorseReady(*S.Horse);
+        auto* Boom = S.Horse->GetBoom();
+        S.Box({-190, 0, 200}, {5, 100, 200});
+        Riding::FFollow F;
+        FVector Previous;
+        double MaxStep = 0;
+        float Minimum = 1;
+        bool Clear = true;
+        for (int I = 0; I <= 2 * Rate; ++I)
+        {
+            S.Reset({0, 300. * I / Rate - 200, 90}, -28);
+            F.Step(S.Horse->GetActorLocation(), -28, 1.f / Rate, Reduced);
+            UNaqeebMesh::PositionCamera(*S.Horse, F, 0, 1.f / Rate);
+            Boom->TickComponent(1.f / Rate, LEVELTICK_All, &Boom->PrimaryComponentTick);
+            const FVector Eye = Boom->GetSocketLocation(USpringArmComponent::SocketName);
+            if (I)
+                MaxStep = FMath::Max(MaxStep, FVector::Dist(Eye, Previous));
+            Minimum = FMath::Min(Minimum, F.Reach);
+            Previous = Eye;
+            Clear &= !S.World->OverlapBlockingTestByChannel(Eye, FQuat::Identity, ECC_Camera,
+                FCollisionShape::MakeSphere(20), FCollisionQueryParams(SCENE_QUERY_STAT(CameraEdge), true, S.Horse));
+        }
+        AddInfo(FString::Printf(TEXT("Edge %d Hz reduced %d max step %.3f cm"), Rate, Reduced, MaxStep));
+        if (MaxStep * Rate > 2600 || Minimum > .33f || F.Reach < .98f || !Clear)
+            AddError(FString::Printf(TEXT("%d Hz reduced %d: max step %.2f, reach %.3f to %.3f, clear %d"),
+                Rate, Reduced, MaxStep, Minimum, F.Reach, Clear));
+    }
+    FRidingWorld S;
+    S.World->GetSubsystem<URideNaqeebFeature>()->HorseReady(*S.Horse);
+    auto* Box = NewObject<UBoxComponent>(S.World->GetWorldSettings());
+    Box->InitBoxExtent({50, 50, 50});
+    Box->SetWorldLocation({0, 0, 128});
+    Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+    Box->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+    Box->RegisterComponent();
+    Riding::FFollow F;
+    auto* Boom = S.Horse->GetBoom();
+    UNaqeebMesh::PositionCamera(*S.Horse, F, 0, 1.f / 60);
+    Boom->TickComponent(1.f / 60, LEVELTICK_All, &Boom->PrimaryComponentTick);
+    const FVector Eye = Boom->GetSocketLocation(USpringArmComponent::SocketName);
+    TestFalse(TEXT("Near plane escapes an embedded pivot"), Box->Bounds.GetBox().ExpandBy(20).IsInside(Eye));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideLandingWindow, "HorseGame.RideNaqeeb.LandingWindow", RidingFlags)
+bool FRideLandingWindow::RunTest(const FString&)
+{
+    for (bool Hitch : {false, true})
+    {
+        FRidingWorld S;
+        FRidingJumpBuffer Buffer;
+        auto Tick = [&](float Dt) { S.Move->TickComponent(Dt, LEVELTICK_All, &S.Move->PrimaryComponentTick); };
+        S.Horse->Jump();
+        Tick(.01f);
+        S.Horse->StopJumping();
+        for (int I = 1; I < 65; ++I)
+            Tick(.01f);
+        TestTrue(TEXT("Still airborne at 650 ms"), S.Move->IsFalling());
+        const int Steps = Hitch ? 1 : 25;
+        for (int I = 0; I < Steps; ++I)
+        {
+            const float Dt = .25f / Steps;
+            TestFalse(TEXT("Press more than 150 ms before landing expires"), Buffer.Consume(I == 0, S.Move->IsMovingOnGround(), Dt));
+            Tick(Dt);
+        }
+        TestTrue(TEXT("Landed by 900 ms"), S.Move->IsMovingOnGround());
+        TestFalse(TEXT("No delayed re-jump after touchdown"), Buffer.Consume(false, true, .01f));
+    }
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRideLaunchHitch, "HorseGame.RideNaqeeb.LaunchHitch", RidingFlags)
+bool FRideLaunchHitch::RunTest(const FString&)
+{
+    FRidingWorld S;
+    S.Horse->DispatchBeginPlay();
+    auto* Mesh = S.Horse->FindComponentByClass<UNaqeebMesh>();
+    if (!TestNotNull(TEXT("Animated horse"), Mesh))
+        return false;
+    auto Tick = [&](float Dt)
+    {
+        S.Move->TickComponent(Dt, LEVELTICK_All, &S.Move->PrimaryComponentTick);
+        Mesh->TickComponent(Dt, LEVELTICK_All, &Mesh->PrimaryComponentTick);
+    };
+    Tick(.01f);
+    S.Horse->Jump();
+    Tick(.5f);
+    TestTrue(TEXT("First airborne sample already descending"), S.Move->IsFalling() && S.Move->Velocity.Z < 0);
+    TestTrue(TEXT("Launch stretch survives the hitch"), Mesh->GetRelativeScale3D().Z > 1.02);
+    S.Horse->StopJumping();
+    Tick(.5f);
+    TestTrue(TEXT("Landing reads too"), !S.Move->IsFalling() && Mesh->GetRelativeScale3D().Z < .99);
+    return true;
+}
 #endif

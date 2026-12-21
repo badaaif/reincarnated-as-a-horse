@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include <complex>
 
 namespace Riding
 {
@@ -19,9 +20,11 @@ inline float Ease(float Value, float Target, float Rate, float Dt)
     return FMath::Abs(Error) < .0001f || Target + Error == Value ? Target : Target + Error;
 }
 
+inline float GaitLift(int32 Gait) { return 9.f + 3 * Gait; }
+
 inline float GaitCue(int32 Previous, int32 Next, float Cue, float Dt)
 {
-    return Previous >= 0 && Previous != Next ? 9.f + 3 * Next : Ease(Cue, 0, 8, Dt);
+    return Previous >= 0 && Previous != Next ? GaitLift(Next) : Ease(Cue, 0, 8, Dt);
 }
 
 // Closed-form underdamped response with constant target during this sample.
@@ -48,10 +51,10 @@ struct FImpact
     bool Air = false;
     float FallSpeed = 0;
 
-    void Step(float Dt, bool Falling, float Vz)
+    void Step(float Dt, bool Falling, float Vz, bool TookOff = false)
     {
         const bool Landing = Air && !Falling;
-        const bool Launch = !Air && Falling && Vz > 0;
+        const bool Launch = Falling && (TookOff || (!Air && Vz > 0));
         // An edge is first observed NOW. Don't age a fresh impulse by a preceding stall.
         if (Launch)
             Squash = {0, .9f};
@@ -75,12 +78,14 @@ struct FBlend
     float Start[6] = {};
     int32 Target = 5;
     float Progress = 1, Duration = .3f;
+    float InterruptedTime = 0;
     float JumpHeight = 0, JumpTime = 0;
 
     void Step(int32 Next, float Dt, float Time, float Height)
     {
         if (Next != Target)
         {
+            InterruptedTime = Progress < 1 ? InterruptedTime + Progress * Duration : 0;
             FMemory::Memcpy(Start, Weights, sizeof(Start));
             Duration = Next == 4 || Target == 4 ? .12f : .3f;
             Target = Next;
@@ -92,7 +97,11 @@ struct FBlend
             JumpHeight = Height;
         }
         Progress = FMath::Min(1.f, Progress + Dt / Duration);
-        const float Alpha = FMath::SmoothStep(0.f, 1.f, Progress);
+        // A chain of retargets must not keep restarting the slow part of
+        // smoothstep. Ramp into an ease-out with the same peak slope (1.5).
+        const float Running = FMath::SmoothStep(.03f, .10f, InterruptedTime);
+        const float Alpha = FMath::Lerp(FMath::SmoothStep(0.f, 1.f, Progress),
+                                        1 - FMath::Pow(1 - Progress, 1.5f), Running);
         for (int32 I = 0; I < 6; ++I)
             Weights[I] = Start[I] * (1 - Alpha) + (I == Target ? Alpha : 0);
     }
@@ -115,6 +124,8 @@ struct FFollow
 {
     FVector Last = FVector::ZeroVector, Offset = FVector::ZeroVector;
     double LastYaw = 0, YawOffset = 0;
+    FVector LastTravel = FVector::ZeroVector;
+    double LastTurn = 0;
     bool Ready = false;
     float Reach = 1;
 
@@ -130,12 +141,43 @@ struct FFollow
         {
             Offset = FVector::ZeroVector;
             YawOffset = 0;
-            Reach = 1;
+            LastTravel = FVector::ZeroVector;
+            if (Cut)
+                Reach = 1;
         }
         else
         {
-            for (int32 I = 0; I < 3; ++I)
-                Offset[I] = FollowError(Offset[I], Travel[I], 9, Dt);
+            // Only infer an arc when successive displacement directions follow
+            // the yaw. A straight-moving horse can turn independently in air.
+            const double Angle = FMath::DegreesToRadians(Turn);
+            // The chord of a circular arc points along its midpoint tangent.
+            // Use the starting heading until we have a previous chord.
+            const double ChordError = LastTravel.SizeSquared2D() < .0001
+                ? FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(Yaw - Turn * .5, Travel.Rotation().Yaw))
+                : FMath::Atan2(LastTravel.X * Travel.Y - LastTravel.Y * Travel.X,
+                               LastTravel.X * Travel.X + LastTravel.Y * Travel.Y) - (LastTurn + Angle) * .5;
+            if (FMath::Abs(Angle) > 1.e-5 && Travel.SizeSquared2D() > .0001 &&
+                FMath::Abs(ChordError) < FMath::Abs(Angle) * .1)
+            {
+                // Integrate a velocity rotating at constant angular speed
+                // against the exponential kernel. Normalize by the chord.
+                using Complex = std::complex<double>;
+                const Complex Spin(0, Angle);
+                const double K = 9 * Dt;
+                const Complex Rotation = std::exp(Spin);
+                const Complex Weight = Spin * (Rotation - FMath::Exp(-K)) / ((K + Spin) * (Rotation - 1.));
+                const Complex XY = Complex(Offset.X, Offset.Y) * FMath::Exp(-K) - Complex(Travel.X, Travel.Y) * Weight;
+                Offset.X = XY.real();
+                Offset.Y = XY.imag();
+            }
+            else
+            {
+                Offset.X = FollowError(Offset.X, Travel.X, 9, Dt);
+                Offset.Y = FollowError(Offset.Y, Travel.Y, 9, Dt);
+            }
+            LastTurn = Angle;
+            LastTravel = Travel;
+            Offset.Z = FollowError(Offset.Z, Travel.Z, 9, Dt);
             Offset = Offset.GetClampedToMaxSize(120);
             YawOffset = FollowError(YawOffset, Turn, 6, Dt);
         }
@@ -145,7 +187,8 @@ struct FFollow
     float Limit(float Safe, float Dt, float Approach = 1)
     {
         // Immediate safety takes priority over damping. Ease out on reveal.
-        Reach = FMath::Min(Safe, Ease(Reach, Approach, Approach < Reach ? 15 : 8, Dt));
+        const float Desired = Approach < Reach ? Approach : Ease(Reach, Approach, 8, Dt);
+        Reach = FMath::Min(Safe, FMath::FInterpConstantTo(Reach, Desired, Dt, 4.f));
         return Reach;
     }
 };

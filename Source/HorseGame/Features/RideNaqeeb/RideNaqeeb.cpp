@@ -49,6 +49,14 @@ void URideNaqeebFeature::HorseReady(AHorseRunner& Horse)
     if (Rim)
         Mesh->SetOverlayMaterial(Rim);
     Mesh->RegisterComponent();
+    Horse.MovementModeChangedDelegate.AddDynamic(Mesh, &UNaqeebMesh::MovementChanged);
+    Horse.GaitSelected.AddWeakLambda(Mesh, [Mesh](EHorseGait Gait)
+    {
+        // Bound latency even under sustained key spam. Preserve the newest choice.
+        if (Mesh->GaitCues.Num() == 8)
+            Mesh->GaitCues.RemoveAt(0);
+        Mesh->GaitCues.Add(int32(Gait));
+    });
     Horse.GetPlaceholder()->SetVisibility(false);
     auto* Boom = Horse.GetBoom();
     Boom->TargetArmLength = 570;
@@ -59,6 +67,12 @@ void URideNaqeebFeature::HorseReady(AHorseRunner& Horse)
     Boom->ProbeSize = 22;
     // We sweep the final socket (including lag and dip) using complex scenery.
     Boom->bDoCollisionTest = false;
+}
+
+void UNaqeebMesh::MovementChanged(ACharacter* Character, EMovementMode Previous, uint8 PreviousCustomMode)
+{
+    // A long frame can already be descending by the first pose sample.
+    bTookOff |= Previous != MOVE_Falling && Character->GetCharacterMovement()->IsFalling() && Character->GetVelocity().Z > 0;
 }
 
 void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponentTickFunction* Tick)
@@ -155,7 +169,8 @@ void UNaqeebMesh::Feel(AHorseRunner& Horse, float Delta, bool bFalling, float Sp
         Ground = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(Rise, -1.f, 1.f)));
     }
     Pitch = Riding::Ease(Pitch, Ground, 6, Delta);
-    Impact.Step(Delta, bFalling, Horse.GetVelocity().Z);
+    Impact.Step(Delta, bFalling, Horse.GetVelocity().Z, bTookOff && !Cut);
+    bTookOff = false;
     const float Squash = Impact.Squash.Value;
     SetRelativeScale3D(FVector(1 - Squash * .5f, 1 - Squash * .5f, 1 + Squash));
     const FQuat Lean = FQuat(FVector::ForwardVector, FMath::DegreesToRadians(-Roll)) *
@@ -169,7 +184,13 @@ void UNaqeebMesh::Feel(AHorseRunner& Horse, float Delta, bool bFalling, float Sp
     Swing.Step(Delta, FMath::Clamp(-YawRate * .12f, -25.f, 25.f), 60, 8);
     const float Bounce = 5 * Pace * FMath::Sin(Phase * 4 * UE_PI);
     Lift = Riding::Ease(Lift, bFalling ? 26 : 22 * Pace * Pace + Bounce, 4, Delta);
-    Cue = Riding::GaitCue(LastGait, int32(Horse.Gait), Cue, Delta);
+    if (!GaitCues.IsEmpty())
+    {
+        Cue = Riding::GaitLift(GaitCues[0]);
+        GaitCues.RemoveAt(0);
+    }
+    else
+        Cue = Riding::GaitCue(LastGait, int32(Horse.Gait), Cue, Delta);
     LastGait = int32(Horse.Gait);
 
     if (!Horse.IsLocallyControlled())
@@ -186,7 +207,7 @@ void UNaqeebMesh::PositionCamera(AHorseRunner& Horse, Riding::FFollow& State, fl
     auto* Boom = Horse.GetBoom();
     Boom->SetRelativeRotation(FRotator(-16, 28 + State.YawOffset, 0));
     const FQuat Rotation = Boom->GetComponentQuat();
-    const FVector Origin = Boom->GetComponentLocation() + Boom->TargetOffset;
+    FVector Origin = Boom->GetComponentLocation() + Boom->TargetOffset;
     const FVector Arm = -Rotation.GetForwardVector() * Boom->TargetArmLength;
     const FVector Ray = Arm + State.Offset + FVector(0, 0, Dip);
     // A wider sweep anticipates the edge of a trunk or a cabin. Never
@@ -196,10 +217,18 @@ void UNaqeebMesh::PositionCamera(AHorseRunner& Horse, Riding::FFollow& State, fl
         FHitResult Hit;
         Horse.GetWorld()->SweepSingleByChannel(Hit, Origin, Origin + Ray, FQuat::Identity, ECC_Camera,
             FCollisionShape::MakeSphere(Radius), FCollisionQueryParams(SCENE_QUERY_STAT(RidingCamera), true, &Horse));
-        return Hit.bBlockingHit ? Hit.Time : 1.f;
+        return Hit;
     };
-    const float Safe = Sweep(Boom->ProbeSize);
-    const float Approach = FMath::Max(.3f, Sweep(Boom->ProbeSize + 30));
-    const float Reach = State.Limit(Safe, Delta, Approach);
-    Boom->SocketOffset = Rotation.UnrotateVector(Ray * Reach - Arm);
+    const FVector Pivot = Origin;
+    FHitResult Safe = Sweep(Boom->ProbeSize);
+    // Camera-only scenery can enclose the pivot. Resolve the sphere first,
+    // then check the entire displaced path again, including on a cut.
+    for (int I = 0; I < 4 && Safe.bStartPenetrating; ++I)
+    {
+        Origin += Safe.Normal * (Safe.PenetrationDepth + .1);
+        Safe = Sweep(Boom->ProbeSize);
+    }
+    const float Approach = FMath::Max(.25f, Sweep(Boom->ProbeSize + 75).Time);
+    const float Reach = State.Limit(Safe.Time, Delta, Approach);
+    Boom->SocketOffset = Rotation.UnrotateVector(Origin - Pivot + Ray * Reach - Arm);
 }
