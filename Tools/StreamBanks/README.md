@@ -13,7 +13,7 @@ Part of #30. The real valley route needs #27 first; until then this runs on the 
 
 - **No new shapes.** The bank stones are RockCover's own pieces (`rocks::Stone`), using its footprints, `embed` and `dress`. Shape changes belong in RockCover.
 - **Stations.** Stones sit at stations every 90 cm of arc along the channel, on both banks. Each station's random stream comes from `genfield::key(field, "StreamBankStations", station, side)`. Placement depends only on the field, the stream and the preset, never on which patch asks, so patches agree in any build order. Each stone belongs to the patch that contains it.
-- **Cover.** Everything that isn't a bank stone comes from a BiomeRecipes preset (PineForest by default). It is planned with `banks::coverOverrides`, which includes:
+- **Cover.** Everything that isn't a bank stone comes from a BiomeRecipes preset (PineForest by default). The recipe combines these clearances:
   - StreamFord's clearances: water, ford landings and both trails;
   - a circle at each safe spawn;
   - one circle per bank solid.
@@ -56,6 +56,18 @@ const std::vector<biome::Solid> collision = banks::solids(patch); // Cover solid
 ```sh
 EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord StreamBanks StreamBanksProbe
 ```
+
+### Riding with the pine corridor
+
+Enable both features on the same 3 × 2 field. The server uses the corridor blend in place of PineForest. If the field cannot fit the corridor, it logs a warning and keeps the usual bank cover. Run both routes together on separate ports:
+
+```bash
+EXTRA_ARGS="-FieldPatches=3x2" ./Tools/verify.sh --slice HorseGame.StreamBanks --no-perf \
+  --probe "GenerationField StreamFord StreamBanks PineCorridor PineCorridorProbe" \
+  --probe "GenerationField StreamFord PineCorridor StreamBanks StreamBanksProbe"
+```
+
+The corridor supplies the carved channel, reed policy and forest gap. `banks::reserveBanks` adds the safe starts and solid footprints to that recipe before any patch is planned. Decorative pebbles reserve no space. Only one biome places cover across the field, including patch edges.
 
 - **Feature list.** Enable `StreamBanks` **instead of** `BiomeRecipes`: it spawns BiomeRecipes' actor itself, with the bank cover and every clearance as overrides. `EXTRA_ARGS` needs #86.
 - **Who builds what.**

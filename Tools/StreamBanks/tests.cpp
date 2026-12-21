@@ -5,6 +5,7 @@
 #include "Features/PlanetGround/PlanetGround.h"
 #pragma GCC diagnostic pop
 #include "Features/StreamBanks/StreamBanks.h"
+#include "Features/PineCorridor/PineCorridor.h"
 #include <cstdio>
 #include <set>
 
@@ -75,6 +76,43 @@ bool samePlans(const std::vector<banks::PatchBanks>& a, const std::vector<banks:
         }
     }
     return true;
+}
+
+void corridorSharesTheBanks()
+{
+    for (uint64_t seed : {73ull, 5ull, 11ull})
+    {
+        const auto b = streamOf(seed);
+        const auto p = banks::bankPreset();
+        const auto stones = banks::bankStones(b, p);
+        const auto recipe = banks::reserveBanks(corridor::recipe(*b.ground), b.field.layout, p, stones);
+        check(stones.error.empty() && stones.landmark.has_value(), "combined plan has a bank landmark");
+        check(biome::validate(recipe).empty(), "combined recipe is valid");
+        const auto area = biome::planArea(b.field, recipe, {0, 0}, {2, 1});
+        int gate = 0, trees = 0;
+        for (const auto& id : patches(b.field, true))
+        {
+            const auto patch = biome::plan(b.field, recipe, id);
+            const auto& expected = area[id.y * 3 + id.x];
+            check(patch.solids == expected.solids && patch.batches == expected.batches, "reverse patch loading matches whole corridor");
+            for (const auto& batch : patch.batches)
+                if (batch.source == biome::Source::Woods && batch.kind == woods::OldFir)
+                    gate += int(batch.items.size());
+            for (const auto& solid : patch.solids)
+            {
+                const auto& f = solid.footprint;
+                const double radius = biome::detail::reach(f);
+                trees += solid.layer == biome::Trees;
+                for (const auto& sp : stones.spawns)
+                    check(std::hypot(f.x - sp.x, f.y - sp.y) >= p.spawnRadius + radius, "corridor leaves safe starts open");
+                for (const auto& rock : stones.stones)
+                    if (rock.collision == rocks::Collision::Solid)
+                        check(std::hypot(f.x - rock.x, f.y - rock.y) >= radius + rocks::detail::reach(rock.footprint),
+                              "corridor solids clear bank stones");
+            }
+        }
+        check(gate == 2 && trees > 2, "the gate and forest survive bank reservations");
+    }
 }
 
 void ordersAgree()
@@ -307,6 +345,7 @@ void printCounts()
 
 int main()
 {
+    corridorSharesTheBanks();
     ordersAgree();
     slabsFollowTheBank();
     ledgesFitTheSlope();
