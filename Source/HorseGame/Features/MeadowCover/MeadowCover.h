@@ -10,6 +10,9 @@
 // density, leaves every grass instance where it was.
 #include "Features/GenerationField/Field.h"
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace meadow
 {
 
@@ -114,7 +117,7 @@ inline Instance place(const genfield::Candidate& c, genfield::Random& r, const P
 // Ground suits grass: wetter is denser, steep faces and the path shoulder thin it out.
 inline double suitability(const genfield::Sample& s, const Preset& p)
 {
-    const double wet = std::pow(0.35 + 0.65 * s.wetness, p.moisture);
+    const double wet = genfield::dm::pow(0.35 + 0.65 * s.wetness, p.moisture);
     const double slope = genfield::detail::smoothstep(0.82, 0.95, s.nz);
     const double shoulder = 1 - genfield::detail::smoothstep(0.05, 0.55, s.path);
     return wet * slope * shoulder;
@@ -162,3 +165,5 @@ inline PatchCover plan(const genfield::Field& f, const Preset& p, genfield::Patc
 }
 
 } // namespace meadow
+
+GENFIELD_EXACT_END

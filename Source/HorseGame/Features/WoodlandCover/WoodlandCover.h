@@ -16,6 +16,9 @@
 #include "Features/GenerationField/Field.h"
 #include <array>
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace woods
 {
 
@@ -396,7 +399,7 @@ inline PatchWoods plan(const genfield::Field& f, const Preset& p, genfield::Patc
         bool clear = !stumpFirst;
         for (int k = -4; k <= 4 && clear; ++k)
         {
-            const double x = c.x + std::cos(radians) * half * k / 4, y = c.y + std::sin(radians) * half * k / 4;
+            const double x = c.x + genfield::dm::cos(radians) * half * k / 4, y = c.y + genfield::dm::sin(radians) * half * k / 4;
             clear = detail::clearOfRoutes(f, p, x, y, 80) && detail::nearestTrunk(around, x, y) > 40 &&
                     genfield::sample(f, x, y).nz > 0.88;
         }
@@ -426,3 +429,5 @@ inline PatchWoods plan(const genfield::Field& f, const Preset& p, genfield::Patc
 }
 
 } // namespace woods
+
+GENFIELD_EXACT_END

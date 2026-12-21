@@ -2,11 +2,19 @@
 //
 //   build/planet-ground sample [--seed 73] [--depth 4] [--step 240] [--at FACE U V] [X Y]
 //   build/planet-ground obj OUT.obj [same options]
+//   build/planet-ground biome [Preset[:Preset]] [same options]
+//   build/planet-ground field-obj fixed|arena OUT.obj [same options]
+//   build/planet-ground biome-csv fixed|arena [Preset[:Preset]] [same options]
 //
 // Without --at, the anchor is the temperate cell PlanetGround picks. X and Y are world cm on the
 // anchor's face; they default to the middle of the two patches. `obj` writes the generation field's
 // fixed test fixture and the planet patches 15 m beside it, each with its marker layer, in Blender
-// metres with Y flipped and the planet patches lowered to the fixture's height.
+// metres with Y flipped and the planet patches lowered to the fixture's height. `biome` plans one
+// BiomeRecipes preset (default AlpineMeadow, or a blend A:B along the field) on the fixed field, on
+// the planet patches and on their arena framing, and prints the counts per layer. `field-obj` and
+// `biome-csv` write the fixed field or the arena framing and its plan in the formats
+// Tools/BiomeRecipes/preview.py reads, so both render from the same camera.
+#include "Features/BiomeRecipes/BiomeRecipes.h"
 #include "Features/PlanetGround/PlanetGround.h"
 #include <cstdio>
 #include <cstring>
@@ -82,6 +90,73 @@ int main(int argc, char** argv)
                     s.nx, s.ny, s.nz, s.soil, s.wetness, s.exclusion);
         return 0;
     }
+    const bool exportField = args.size() == 3 && args[0] == "field-obj", exportPlan = args.size() >= 2 && args[0] == "biome-csv";
+    if (exportField || exportPlan)
+    {
+        if (args[1] != "fixed" && args[1] != "arena")
+            return std::fprintf(stderr, "say fixed or arena\n"), 2;
+        const genfield::Field chosen = args[1] == "arena" ? toArena(f) : genfield::Field{};
+        if (exportField)
+        {
+            const genfield::Surface s = genfield::build(chosen, genfield::fixtureRegion(chosen));
+            FILE* out = std::fopen(args[2].c_str(), "w");
+            if (!s.ok() || !out)
+                return std::fprintf(stderr, "cannot write %s\n", args[2].c_str()), 1;
+            std::fprintf(out, "o Field\n");
+            for (const genfield::Vertex& v : s.vertices)
+                std::fprintf(out, "v %.4f %.4f %.4f %.4f %.4f %.4f\n", v.x / 100, -v.y / 100, v.z / 100, v.colour.r / 255.0, v.colour.g / 255.0,
+                             v.colour.b / 255.0);
+            for (size_t t = 0; t < s.vertices.size(); t += 3)
+                std::fprintf(out, "f %zu %zu %zu\n", t + 1, t + 3, t + 2);
+            std::fclose(out);
+            return 0;
+        }
+        const auto preset = biome::presetByName(args.size() >= 3 ? args[2] : "AlpineMeadow");
+        if (!preset)
+            return std::fprintf(stderr, "unknown preset\n"), 2;
+        std::printf("batch,id,x,y,z,yaw,sx,sy,sz\n");
+        for (const auto& p : biome::planArea(chosen, biome::single(*preset), {0, 0}, {chosen.layout.patchesX - 1, chosen.layout.patchesY - 1}))
+            for (const auto& bt : p.batches)
+                for (const auto& i : bt.items)
+                    std::printf("%s,%016llx,%.2f,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f\n", bt.name.c_str(), (unsigned long long)i.id, i.x, i.y, i.z, i.yaw,
+                                i.scale[0], i.scale[1], i.scale[2]);
+        return 0;
+    }
+    if (!args.empty() && args[0] == "biome")
+    {
+        const std::string name = args.size() >= 2 ? args[1] : "AlpineMeadow";
+        const size_t colon = name.find(':');
+        const auto from = biome::presetByName(name.substr(0, colon));
+        const auto to = colon == std::string::npos ? std::optional<biome::Preset>() : biome::presetByName(name.substr(colon + 1));
+        if (!from || (colon != std::string::npos && !to))
+            return std::fprintf(stderr, "unknown preset %s\n", name.c_str()), 2;
+        const biome::Recipe recipe = to ? biome::transect(*from, *to, 600, 1400) : biome::single(*from);
+        auto report = [&](const char* label, const genfield::Field& field) {
+            std::printf("%-8s", label);
+            const auto plans = biome::planArea(field, recipe, {0, 0}, {field.layout.patchesX - 1, field.layout.patchesY - 1});
+            size_t solids = 0;
+            for (int l = 0; l < biome::LayerCount; ++l)
+            {
+                size_t n = 0;
+                for (const auto& p : plans)
+                    n += p.count(biome::Layer(l));
+                std::printf(" %s %zu", biome::layerName(biome::Layer(l)), n);
+            }
+            for (const auto& p : plans)
+            {
+                if (!p.ok())
+                    return void(std::printf(" error: %s\n", p.error.c_str()));
+                solids += p.solids.size();
+            }
+            std::printf(" | solids %zu\n", solids);
+        };
+        std::printf("%s, seed %u step %d, anchor face %d u %.5f v %.5f, world %016llx\n", name.c_str(), seed, step, anchor.face, anchor.u,
+                    anchor.v, (unsigned long long)digest(snap));
+        report("fixed", genfield::Field{});
+        report("planet", f);
+        report("arena", toArena(f));
+        return 0;
+    }
     if (args.size() == 2 && args[0] == "obj")
     {
         FILE* out = std::fopen(args[1].c_str(), "w");
@@ -100,6 +175,6 @@ int main(int argc, char** argv)
         std::printf("wrote %s: fixture and planet patches at face %d u %.5f v %.5f\n", args[1].c_str(), anchor.face, anchor.u, anchor.v);
         return 0;
     }
-    std::fprintf(stderr, "usage: planet-ground sample [X Y] | obj OUT.obj   [--seed N] [--depth N] [--step N] [--at FACE U V]\n");
+    std::fprintf(stderr, "usage: planet-ground sample [X Y] | obj OUT.obj | biome [Preset[:Preset]]   [--seed N] [--depth N] [--step N] [--at FACE U V]\n");
     return 2;
 }
