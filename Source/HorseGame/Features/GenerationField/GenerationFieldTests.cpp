@@ -130,3 +130,15 @@ bool FGenerationFieldLayout::RunTest(const FString& Parameters)
 }
 
 #endif
+
+// The same pinned digest as Tools/GenerationField/tests.cpp. A Windows or Mac build that rounds any
+// placement function differently from the Linux server fails here instead of desynchronising.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGenerationFieldDetMathGolden, "HorseGame.GenerationField.DetMathGolden",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FGenerationFieldDetMathGolden::RunTest(const FString&)
+{
+    const uint64 Got = genfield::dm::goldenHash();
+    TestEqual(TEXT("deterministic math digest"), Got, uint64(genfield::dm::kGoldenHash));
+    TestEqual(TEXT("hypot(3, 4)"), genfield::dm::hypot(3, 4), 5.0);
+    return true;
+}
