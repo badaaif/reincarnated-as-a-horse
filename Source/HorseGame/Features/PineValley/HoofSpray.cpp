@@ -96,6 +96,22 @@ void UHoofSpray::Footfall(const AHorseRunner& Horse, int32 Burst)
     }
 }
 
+void UHoofSpray::Advance(EKind Kind, FVector& Location, FVector& Velocity, double Dt)
+{
+    if (Kind == Droplet)
+    {
+        Location += Velocity * Dt;
+        Location.Z -= 490 * Dt * Dt;
+        Velocity.Z -= 980 * Dt;
+    }
+    else if (Kind == Puff)
+    {
+        const double Decay = FMath::Exp(-1.6 * Dt);
+        Location += Velocity * ((1 - Decay) / 1.6);
+        Velocity *= Decay;
+    }
+}
+
 void UHoofSpray::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(DeltaTime, TickType, Tick);
@@ -131,21 +147,21 @@ void UHoofSpray::TickComponent(float DeltaTime, ELevelTick TickType, FActorCompo
                 Transforms.Add(Hidden);
                 continue;
             }
-            Bit.Age += DeltaTime;
+            // The new burst was observed at this frame boundary, after any hitch.
+            const float Dt = Bit.Age == 0 ? FMath::Min(DeltaTime, 1.f / 60) : DeltaTime;
+            Bit.Age += Dt;
             const float T = Bit.Age / Bit.Life;
             FVector Scale(Bit.Size);
             if (Kind == Droplet)
             {
-                Bit.Velocity.Z -= 980 * DeltaTime;
-                Bit.Location += Bit.Velocity * DeltaTime;
+                Advance(Droplet, Bit.Location, Bit.Velocity, Dt);
                 if (Bit.Location.Z < StreamSurfaceZ && Bit.Velocity.Z < 0)
                     Bit.Age = Bit.Life;
                 Scale *= 1 - 0.5f * T;
             }
             else if (Kind == Puff)
             {
-                Bit.Location += Bit.Velocity * DeltaTime;
-                Bit.Velocity *= FMath::Max(0.f, 1 - 1.6f * DeltaTime);
+                Advance(Puff, Bit.Location, Bit.Velocity, Dt);
                 Scale *= 1.5f * FMath::Sin(UE_PI * FMath::Pow(T, 0.6f));
             }
             else

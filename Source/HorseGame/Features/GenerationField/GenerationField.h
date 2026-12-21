@@ -57,6 +57,14 @@ public:
     // Runs on this peer once the ground and its collision exist, or at once if they already do.
     void WhenBuilt(TFunction<void(AGenerationField&)> Callback);
 
+    // Builds again if the ground source (see UGenerationFieldFeature::SetSource) has become ready
+    // or changed. Nothing happens when the result would be the same field.
+    void Refresh()
+    {
+        if (HasActorBegunPlay())
+            Rebuild();
+    }
+
 private:
     UPROPERTY(ReplicatedUsing = OnRep_Definition)
     uint32 Seed = 73;
@@ -85,11 +93,25 @@ private:
     TArray<TFunction<void(AGenerationField&)>> Waiting;
 };
 
+// Fills in the field from its replicated seed, preset and patches, for example with another
+// ground. Returns false while it is not ready; the field then waits for AGenerationField::Refresh.
+using FGenerationFieldSource = TFunction<bool(genfield::Field& Next)>;
+
 // Opt-in: -PastureFeatures=GenerationField on the server and every client.
 UCLASS()
-class UGenerationFieldFeature : public UPastureFeature
+class HORSEGAME_API UGenerationFieldFeature : public UPastureFeature
 {
     GENERATED_BODY()
 public:
     virtual void OnWorldBeginPlay(UWorld& World) override;
+
+    // Lets one other slice supply the ground, such as PlanetGround. Call it from that slice's
+    // Initialize, after Collection.InitializeDependency<UGenerationFieldFeature>(), so the source
+    // is in place on every peer before the field builds.
+    void SetSource(FGenerationFieldSource InSource) { Source = MoveTemp(InSource); }
+    // True when the field may build: there is no source, or it filled in Next.
+    bool ApplySource(genfield::Field& Next) const { return !Source || Source(Next); }
+
+private:
+    FGenerationFieldSource Source;
 };

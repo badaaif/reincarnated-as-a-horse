@@ -1,4 +1,4 @@
-"""Fit ten downloaded CC0 accessories to Naqeeb and skin them to her rig.
+"""Fit eight downloaded CC0 accessories to Naqeeb and skin them to her rig.
 
 Run after model.py, from the repository root:
     blender -b build/horse-styles/Naqeeb-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/accessories.py \
@@ -233,7 +233,6 @@ LEATHER = flat("Leather • saddle brown", (0.22, 0.09, 0.035), 0.85)
 
 # Rest-pose landmarks, in metres. Naqeeb faces -X; +Y is her right side.
 POLL = Vector((-1.0, 0, 2.12))      # top of the head, behind the ears
-BROW = Vector((-1.3, 0, 2.02))      # in front of the eyes
 NECK = Vector((-0.524, 0, 1.502)), Vector((-0.813, 0, 1.867))
 along = (NECK[1] - NECK[0]).normalized()
 throat = along.cross(Vector((0, 1, 0))).normalized()
@@ -267,15 +266,6 @@ style("Sombrero • straw", "head", [
 style("Bowler • dapper", "head", [
     (part("Bowler", 0.32, HAIR + Vector((-0.04, 0, 0.0)), tilt=(0, -8, 0), anchor="bottom"), up),
 ], lets_through=("Ear", "Mane"))
-# Glasses sit across the blaze below the forelock, temples running back to the
-# ears. The forelock may fall over the frame.
-ahead = Vector((-1, 0, -0.35)).normalized()
-style("Shutter shades • party", "face", [
-    (part("PartyGlasses", 0.42, BROW + Vector((0.08, 0, -0.03)), tilt=(0, 22, 0)), ahead),
-], lets_through=("Mane",))
-style("Pixel shades • deal with it", "face", [
-    (part("PixelGlasses", 0.42, BROW + Vector((0.08, 0, -0.03)), tilt=(0, 22, 0)), ahead),
-], lets_through=("Mane",))
 # The band disappears into the mane; the cups cover the sides of the poll.
 style("Headphones • DJ", "head", [
     (part("Headphones", 0.5, POLL + Vector((0.06, 0, -0.14)), turn=(0, 0, 90)), up),
@@ -359,10 +349,6 @@ RECOLOUR = {
     "Sombrero": {"mexican hat": ("straw", (0.86, 0.66, 0.24), 0.9, 0.0)},
     "Bowler": {"hat": ("felt", (0.05, 0.045, 0.05), 0.9, 0.0),
                "Material": ("band", (0.5, 0.05, 0.05), 0.8, 0.0)},
-    "Shutter": {"Base": ("lime", (0.18, 0.85, 0.2), 0.5, 0.0),
-                "black": ("black", (0.02, 0.02, 0.02), 0.5, 0.0)},
-    "Pixel": {"black": ("black", (0.01, 0.01, 0.012), 0.4, 0.0),
-              "Material": ("white", (0.9, 0.9, 0.9), 0.4, 0.0)},
     "Bell": {"Bell": ("brass", (0.8, 0.52, 0.14), 0.4, 0.8)},
     "Saddlebags": {"Brown": ("leather", (0.32, 0.15, 0.07), 0.85, 0.0),
                    "DarkBrown": ("strap", (0.2, 0.08, 0.035), 0.85, 0.0),
