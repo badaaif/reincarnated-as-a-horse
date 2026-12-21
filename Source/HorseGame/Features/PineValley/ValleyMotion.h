@@ -46,6 +46,7 @@ namespace PineValley
 // Centre line of the trail in Unreal units, matching Tools/PineValley/model.py after the FBX
 // import mirrors Blender's Y axis.
 float TrailY(float X);
+void InstallCollision(UWorld& World);
 // The shallow channel under the bridge.
 bool InStream(const FVector& Location);
 // Deterministic meadow tufts around the trail. Keeps the trail, stream and buildings clear.

@@ -16,4 +16,20 @@ bool FFeatureList::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBufferHitch, "HorseGame.Foundation.JumpBufferHitch",
+                                EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FBufferHitch::RunTest(const FString&)
+{
+    FRidingJumpBuffer Buffer;
+    Buffer.Consume(true, false, .01f);
+    TestFalse(TEXT("Stale on the first grounded poll"), Buffer.Consume(false, true, .5f));
+    Buffer.Consume(true, false, .25f);
+    TestFalse(TEXT("Stall between airborne press and touchdown consumes the window"), Buffer.Consume(false, true, .01f));
+    Buffer.Consume(true, false, .01f);
+    Buffer.Consume(false, false, .14f);
+    TestFalse(TEXT("Expired before the grounded poll"), Buffer.Consume(false, true, .03f));
+    Buffer.Consume(true, false, .03f);
+    TestTrue(TEXT("Recent press fires once"), Buffer.Consume(false, true, .03f) && !Buffer.Consume(false, true, .03f));
+    return true;
+}
 #endif
