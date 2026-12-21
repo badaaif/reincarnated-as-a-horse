@@ -12,6 +12,7 @@ __pycache__/
 build/
 .env*
 !.env.eos.example
+/Config/Custom/HorseEOS/
 *.log
 
 # Keep local exports, review runs and duplicate source views out of Git.
