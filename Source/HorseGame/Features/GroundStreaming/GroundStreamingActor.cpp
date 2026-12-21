@@ -6,10 +6,13 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Misc/ScopeLock.h"
 #include "Net/UnrealNetwork.h"
 #include "Pasture.h"
@@ -26,6 +29,8 @@ FGroundStreamingOptions FGroundStreamingOptions::FromCommandLine(const TCHAR* Co
     FParse::Value(CommandLine, TEXT("GroundReseedAfter="), O.ReseedAfter);
     FParse::Value(CommandLine, TEXT("GroundApplyBudgetMs="), O.ApplyBudgetMs);
     O.bTestEdit = FParse::Param(CommandLine, TEXT("GroundTestEdit"));
+    FParse::Value(CommandLine, TEXT("GroundEditsFile="), O.EditsFile);
+    O.bNoSave = FParse::Param(CommandLine, TEXT("GroundNoSave"));
     O.DetailBias = FMath::Clamp(O.DetailBias, 0, streaming::kMaxLevel);
     O.ApplyPerFrame = FMath::Clamp(O.ApplyPerFrame, 1, 16);
     O.SlowLoad = FMath::Clamp(O.SlowLoad, 0.f, 10.f);
@@ -125,6 +130,9 @@ void AGroundStreaming::BeginPlay()
             Tint->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.32f, 0.30f, 0.27f));
             Stone = Tint;
         }
+    // The server restores the edits saved by an earlier session; they replicate like new ones.
+    if (HasAuthority())
+        LoadSavedEdits();
     // A late joiner receives the edits before BeginPlay.
     ApplyReplicatedEdits();
     UE_LOG(LogTemp, Display, TEXT("GroundStreaming started seed %u detail %d apply %d per frame (budget %.1f ms) slow load %.2f s on %s"),
@@ -171,6 +179,59 @@ void AGroundStreaming::RemoveBoulder(streaming::TileKey Tile, uint64 Id)
     Edits.Add({GroundStreamingPoint(Tile), Id});
     UE_LOG(LogTemp, Display, TEXT("GroundStreaming removed boulder %016llx in tile %lld,%lld"), Id, static_cast<long long>(Tile.x),
            static_cast<long long>(Tile.y));
+    SaveEdits();
+}
+
+FString AGroundStreaming::EditsPath() const
+{
+    if (Options.bNoSave)
+        return FString();
+    return Options.EditsFile.IsEmpty() ? FPaths::ProjectSavedDir() / FString::Printf(TEXT("GroundStreaming-edits-%u.txt"), Seed)
+                                       : Options.EditsFile;
+}
+
+void AGroundStreaming::LoadSavedEdits()
+{
+    const FString Path = EditsPath();
+    FString Text;
+    if (Path.IsEmpty() || !FFileHelper::LoadFileToString(Text, *Path))
+    {
+        UE_LOG(LogTemp, Display, TEXT("GroundStreaming edits: none loaded (%s)"), Path.IsEmpty() ? TEXT("saving off") : *Path);
+        return;
+    }
+    const genfield::Field& Field = Stream->field();
+    std::string Why;
+    const std::optional<streaming::EditRecord::Map> Loaded = streaming::loadEdits(TCHAR_TO_UTF8(*Text), Field.seed, Field.version, &Why);
+    if (!Loaded)
+    {
+        // Keep the refused file for inspection instead of overwriting it with the next save.
+        const FString Aside = Path + TEXT(".refused");
+        IFileManager::Get().Move(*Aside, *Path);
+        UE_LOG(LogTemp, Warning, TEXT("GroundStreaming edits in %s refused (%s); moved to %s, starting without edits"), *Path,
+               UTF8_TO_TCHAR(Why.c_str()), *Aside);
+        return;
+    }
+    Edits.Reset();
+    for (const auto& [Key, Ids] : *Loaded)
+        for (const uint64_t Id : Ids)
+            Edits.Add({GroundStreamingPoint(Key), Id});
+    UE_LOG(LogTemp, Display, TEXT("GroundStreaming edits: loaded %d from %s"), Edits.Num(), *Path);
+}
+
+void AGroundStreaming::SaveEdits() const
+{
+    const FString Path = EditsPath();
+    if (Path.IsEmpty() || !Stream)
+        return;
+    const genfield::Field& Field = Stream->field();
+    const std::string Text = streaming::saveEdits(Stream->edits().all(), Field.seed, Field.version);
+    // Written whole to a temporary file, then moved over the old one, so a crash never leaves half a file.
+    const FString Temp = Path + TEXT(".tmp");
+    if (!FFileHelper::SaveStringToFile(FString(UTF8_TO_TCHAR(Text.c_str())), *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM) ||
+        !IFileManager::Get().Move(*Path, *Temp))
+        UE_LOG(LogTemp, Error, TEXT("GroundStreaming failed to save edits to %s"), *Path);
+    else
+        UE_LOG(LogTemp, Display, TEXT("GroundStreaming edits: saved %d to %s"), Edits.Num(), *Path);
 }
 
 double AGroundStreaming::SurfaceZ(const FVector& World) const

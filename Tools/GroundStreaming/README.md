@@ -67,7 +67,7 @@ build/ground-streaming edge                        # triangle counts per detail 
 Tools/GroundStreaming/test-session.sh                          # slow load, test edit, late joiner, solids compared
 ```
 
-Server and client flags: `-GroundSeed=73` (server), `-GroundDetail=0..2`, `-GroundApplyPerFrame=1`, `-GroundSlowLoad=0.4` (seconds added to each build), `-GroundTestEdit` (server) and `-GroundReseedAfter=30` (server).
+Server and client flags: `-GroundSeed=73` (server), `-GroundDetail=0..2`, `-GroundApplyPerFrame=1`, `-GroundSlowLoad=0.4` (seconds added to each build), `-GroundTestEdit` (server), `-GroundReseedAfter=30` (server), `-GroundEditsFile=path` (server) and `-GroundNoSave` (server).
 
 Default `build/ground-streaming` summary:
 
@@ -80,6 +80,36 @@ server evictions per cycle: 48 50
 ```
 
 The riders are held only during the forced slow load. At the normal delay nobody is held. With every build taking 150 ticks (5 s), riders are held for most of the route but are never without ground.
+
+## Saved edits
+
+The server keeps removed boulders across restarts. It loads the file at `BeginPlay`, before any tile builds, and saves after every accepted edit. Clients never read or write it; they get the edits by replication, as late joiners do.
+
+- **Where:** `Saved/GroundStreaming-edits-SEED.txt` by default, or the path given by `-GroundEditsFile=`. `-GroundNoSave` turns loading and saving off; `test-session.sh` uses it so runs stay independent.
+- **Not the Planet journal:** [`Saved/Planet-v2-SEED.txt`](../Planet/README.md) replays simulation steps and bridge builds. This file only lists removed props by stable id, so it has its own small format instead of reusing that one.
+- **Format, version 1** (`streaming::saveEdits` / `streaming::loadEdits` in `GroundStreaming.h`; the values below are illustrative):
+
+  ```
+  GroundStreamingEdits 1
+  seed 73
+  version 1
+  tile 3 2 1 598bc2a1d812ad8c
+  end 9c1f0e7b2a4d6e10
+  ```
+
+  Each `tile` line holds the tile's x and y, the id count and each id in hex. `end` is the FNV-1a 64 of every byte before it. Tiles and ids are sorted, so the same edits always give the same bytes.
+- **Safety:** the file is written to `.tmp` and moved over the old one. A file that is truncated, altered, from another seed or generation version, or in another format is refused whole: the server logs why, moves it to `.refused` and starts with no edits. It never loads only part of a file.
+- **Restart check** (manual; it needs the engine):
+
+  ```bash
+  ./Tools/server.sh run -PastureFeatures=GroundStreaming -GroundTestEdit -GroundEditsFile=build/ground-edits.txt
+  # wait for "GroundStreaming edits: saved 1", stop the server, then restart without the edit flag:
+  ./Tools/server.sh run -PastureFeatures=GroundStreaming -GroundEditsFile=build/ground-edits.txt
+  # expect "GroundStreaming edits: loaded 1"; a client joining with -PastureFeatures=GroundStreaming
+  # logs the same "tile 3,2 solids" digest as the first run, without the test boulder.
+  ```
+
+  Offline, `savedEditsSurviveARestart` in `tests.cpp` covers the same path: save, write atomically, restart a new streamer, load, evict, return, with identical solids, plus refusal of truncated, altered and mismatched files.
 
 ## Use it from another feature
 
@@ -103,8 +133,8 @@ The [adapter](../../Source/HorseGame/Features/GroundStreaming/GroundStreamingAct
 
 ## Checks still open
 
-- **Not yet run:** the cold engine build, the automation tests, `test-server.sh GroundStreaming GroundStreamingProbe` and `test-session.sh`.
+- **Not yet run:** the cold engine build, the automation tests, `test-server.sh GroundStreaming GroundStreamingProbe`, `test-session.sh` and the saved-edits restart check.
 - **Not yet measured:** the rendered 80 FPS check with real streaming stalls. Record the worst 80-frame window, p99 and the longest frame. A synchronous collision cook in `Place` is the likely spike, so lower `-GroundApplyPerFrame` or move to async cooking with a handover if it fails.
 - **Blockers:** they are invisible boxes that ignore the camera. A horse held at one simply stops. A visible cue, such as mist or a fence, is a later polish.
 - **Boulders:** they use the engine cube as a placeholder, not low-poly art.
-- **Forced slow load:** it sleeps on a task-pool worker. That is fine for the test, but should not be used outside it.
+- **Forced slow load:** finished results are held back until a set time instead of sleeping on a worker. It is a test option only.

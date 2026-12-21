@@ -34,7 +34,10 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <cstdio>
 #include <set>
+#include <sstream>
+#include <string>
 
 namespace streaming
 {
@@ -274,6 +277,105 @@ private:
     Map removed_;
     std::map<TileKey, uint32_t> revisions_;
 };
+
+// ---------------------------------------------------------------------------------------------
+// Saved edits. The server keeps removed props across restarts in a small text file. It is
+// separate from the Planet journal, which stores simulation steps, not tile props.
+//
+//   GroundStreamingEdits 1          magic and format version
+//   seed 73                         the field seed and generation version it was made for
+//   version 1
+//   tile -3 0 2 00a1b2... 00ff...   tile x, y, id count, then each removed id in hex
+//   end 0123456789abcdef            FNV-1a 64 of every byte before this line
+//
+// Tiles and ids are written in sorted order, so saving the same record always gives the same
+// bytes. A file for another seed, version or format, or one that is truncated or altered, is
+// refused whole; the caller then starts with no edits rather than half of them.
+
+inline constexpr uint32_t kEditFormat = 1;
+
+namespace detail
+{
+inline uint64_t fnv(const std::string& text)
+{
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (unsigned char c : text)
+        h = (h ^ c) * 0x100000001b3ull;
+    return h;
+}
+} // namespace detail
+
+inline std::string saveEdits(const EditRecord::Map& edits, uint64_t seed, uint32_t version)
+{
+    char line[64];
+    std::string out = "GroundStreamingEdits " + std::to_string(kEditFormat) + "\n";
+    out += "seed " + std::to_string(seed) + "\nversion " + std::to_string(version) + "\n";
+    for (const auto& [key, ids] : edits)
+    {
+        if (ids.empty())
+            continue;
+        out += "tile " + std::to_string(key.x) + " " + std::to_string(key.y) + " " + std::to_string(ids.size());
+        for (uint64_t id : ids)
+        {
+            std::snprintf(line, sizeof line, " %016llx", static_cast<unsigned long long>(id));
+            out += line;
+        }
+        out += "\n";
+    }
+    std::snprintf(line, sizeof line, "end %016llx\n", static_cast<unsigned long long>(detail::fnv(out)));
+    return out + line;
+}
+
+// Parses a saved file. Returns nothing and sets `why` if it is not a complete file for this seed
+// and version.
+inline std::optional<EditRecord::Map> loadEdits(const std::string& text, uint64_t seed, uint32_t version, std::string* why = nullptr)
+{
+    auto refuse = [&](const char* reason) {
+        if (why)
+            *why = reason;
+        return std::optional<EditRecord::Map>{};
+    };
+    const size_t end = text.rfind("end ");
+    if (end == std::string::npos || (end > 0 && text[end - 1] != '\n'))
+        return refuse("no end line: the file is truncated");
+    unsigned long long sum = 0;
+    char tail = 0;
+    if (std::sscanf(text.c_str() + end, "end %16llx%c", &sum, &tail) != 2 || tail != '\n' || end + 21 != text.size())
+        return refuse("malformed end line");
+    const std::string body = text.substr(0, end);
+    if (detail::fnv(body) != sum)
+        return refuse("checksum mismatch: the file was altered or partly written");
+    std::istringstream in(body);
+    std::string word;
+    unsigned long long format = 0, fileSeed = 0, fileVersion = 0;
+    if (!(in >> word >> format) || word != "GroundStreamingEdits")
+        return refuse("not a ground streaming edit file");
+    if (format != kEditFormat)
+        return refuse("unsupported edit file format");
+    if (!(in >> word >> fileSeed) || word != "seed" || !(in >> word >> fileVersion) || word != "version")
+        return refuse("missing seed or version");
+    if (fileSeed != seed || fileVersion != version)
+        return refuse("the file belongs to another seed or generation version");
+    EditRecord::Map out;
+    while (in >> word)
+    {
+        int64_t x = 0, y = 0;
+        size_t count = 0;
+        if (word != "tile" || !(in >> x >> y >> count) || count == 0 || count > 1000000)
+            return refuse("malformed tile line");
+        std::set<uint64_t>& ids = out[TileKey{x, y}];
+        for (size_t i = 0; i < count; ++i)
+        {
+            std::string hex;
+            if (!(in >> hex) || hex.size() != 16 || hex.find_first_not_of("0123456789abcdef") != std::string::npos)
+                return refuse("malformed prop id");
+            ids.insert(std::stoull(hex, nullptr, 16));
+        }
+        if (ids.size() != count)
+            return refuse("duplicate prop id");
+    }
+    return out;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Jobs and results. build(job) is a pure function and safe on any thread.

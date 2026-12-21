@@ -103,4 +103,21 @@ bool FGroundStreamingRemovedBoulderTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Footing for the rider"), S.footingSafe(Start));
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundStreamingSavedEditsTest, "HorseGame.GroundStreaming.SavedEditsRoundTrip",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGroundStreamingSavedEditsTest::RunTest(const FString& Parameters)
+{
+    const genfield::Field Field = streamcourse::field();
+    const streamcourse::TestEdit Edit = streamcourse::testEdit(Field);
+    streaming::EditRecord Record;
+    Record.remove(Edit.tile, Edit.id);
+    const std::string Text = streaming::saveEdits(Record.all(), Field.seed, Field.version);
+    TestTrue(TEXT("Same edits, same bytes"), Text == streaming::saveEdits(Record.all(), Field.seed, Field.version));
+    const std::optional<streaming::EditRecord::Map> Loaded = streaming::loadEdits(Text, Field.seed, Field.version);
+    TestTrue(TEXT("Round trip"), Loaded.has_value() && *Loaded == Record.all());
+    TestFalse(TEXT("Truncated file refused"), streaming::loadEdits(Text.substr(0, Text.size() / 2), Field.seed, Field.version).has_value());
+    TestFalse(TEXT("Other seed refused"), streaming::loadEdits(Text, Field.seed + 1, Field.version).has_value());
+    return true;
+}
 #endif

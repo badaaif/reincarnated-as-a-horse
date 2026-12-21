@@ -23,7 +23,7 @@ join(){
         -ExecCmds='t.MaxFPS 60' "$@" >"$dir/$name" 2>&1 &
     pids+=($!)
 }
-./Tools/server.sh run -PastureFeatures=$features -GroundSeed="${SEED:-73}" -GroundTestEdit -GroundSlowLoad="$slow" >"$dir/host" 2>&1 &
+./Tools/server.sh run -PastureFeatures=$features -GroundSeed="${SEED:-73}" -GroundTestEdit -GroundNoSave -GroundSlowLoad="$slow" >"$dir/host" 2>&1 &
 pids+=($!)
 waitlog host "listening on port $PORT"
 join one -GroundDetail=0 -GroundSlowLoad="$slow"

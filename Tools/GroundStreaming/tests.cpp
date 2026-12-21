@@ -4,6 +4,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <tuple>
 
 namespace
@@ -229,6 +231,62 @@ static void editsSurviveRebuildsAndEviction()
     CHECK(client.tile(tile) && client.tile(tile)->checksum == s.tile(tile)->checksum);
 }
 
+static void savedEditsSurviveARestart()
+{
+    std::puts("saved edits survive a restart; bad files are refused whole");
+    const genfield::Field f = streamcourse::field();
+    const streaming::Rider home{1, -1500, streamcourse::pathY(f, -1500)};
+    const TileKey tile = streaming::tileAt(f, home.x, home.y);
+    // The run that never restarts.
+    streaming::Streamer kept(streamcourse::config(true), f);
+    settle(kept, {home});
+    if (kept.tile(tile)->boulders.empty())
+        return std::puts("  FAILED: no boulder in the test tile"), void(++failures);
+    const uint64_t id = kept.tile(tile)->boulders.front().id;
+    CHECK(kept.edits().remove(tile, id));
+    settle(kept, {home});
+    // Save, write atomically (temp file and rename, as the server does), restart, load.
+    const std::string text = streaming::saveEdits(kept.edits().all(), f.seed, f.version);
+    CHECK(text == streaming::saveEdits(kept.edits().all(), f.seed, f.version)); // Same record, same bytes.
+    const std::string path = "build/ground-edits-test.txt";
+    {
+        std::ofstream(path + ".tmp", std::ios::binary) << text;
+        CHECK(std::rename((path + ".tmp").c_str(), path.c_str()) == 0);
+    }
+    std::ifstream file(path, std::ios::binary);
+    const std::string read((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CHECK(read == text);
+    std::string why;
+    const auto loaded = streaming::loadEdits(read, f.seed, f.version, &why);
+    CHECK(loaded && why.empty());
+    streaming::Streamer restarted(streamcourse::config(true), f);
+    if (loaded)
+        restarted.edits().assign(*loaded);
+    settle(restarted, {home});
+    const streaming::TileState* t = restarted.tile(tile);
+    CHECK(t && std::none_of(t->boulders.begin(), t->boulders.end(), [&](const auto& b) { return b.id == id; }));
+    CHECK(t && t->checksum == kept.tile(tile)->checksum);
+    // Ride away until the tile is evicted, then back: still gone after the restart.
+    settle(restarted, {{1, 4200, streamcourse::pathY(f, 4200)}});
+    CHECK(!restarted.tile(tile));
+    settle(restarted, {home});
+    CHECK(restarted.tile(tile) && restarted.tile(tile)->checksum == kept.tile(tile)->checksum);
+    // Saving the restarted record gives the same file.
+    CHECK(streaming::saveEdits(restarted.edits().all(), f.seed, f.version) == text);
+    // Refusals: truncated, altered, another seed or version, empty.
+    for (size_t cut : {size_t(0), size_t(10), text.size() / 2, text.size() - 1})
+        CHECK(!streaming::loadEdits(text.substr(0, cut), f.seed, f.version));
+    std::string altered = text;
+    altered[altered.find("tile ") + 5] ^= 1;
+    CHECK(!streaming::loadEdits(altered, f.seed, f.version, &why) && why.find("checksum") != std::string::npos);
+    CHECK(!streaming::loadEdits(text, f.seed + 1, f.version, &why) && why.find("seed") != std::string::npos);
+    CHECK(!streaming::loadEdits(text, f.seed, f.version + 1));
+    // An empty record round-trips to no edits.
+    const auto none = streaming::loadEdits(streaming::saveEdits({}, f.seed, f.version), f.seed, f.version);
+    CHECK(none && none->empty());
+    std::remove(path.c_str());
+}
+
 static void serverKeepsBothNeighbourhoods()
 {
     std::puts("the server keeps collision around both riders while they are apart");
@@ -369,6 +427,7 @@ int main()
     lookaheadAndBlockers();
     cancelledJobsAreRefused();
     editsSurviveRebuildsAndEviction();
+    savedEditsSurviveARestart();
     serverKeepsBothNeighbourhoods();
     detailNeverChangesCollision();
     serverRingContainsTheClients();

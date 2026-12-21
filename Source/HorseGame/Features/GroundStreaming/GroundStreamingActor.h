@@ -22,6 +22,8 @@ struct FGroundStreamingOptions
     bool bTestEdit = false;       // -GroundTestEdit: the server removes the course's test boulder.
     float ReseedAfter = 0;        // -GroundReseedAfter=30: the server moves to Seed + 1 once, after this many seconds.
     float ApplyBudgetMs = 8;      // -GroundApplyBudgetMs=8: the most one frame's tile applies may take, after warm-up.
+    FString EditsFile;            // -GroundEditsFile=path: the server's saved edits; default Saved/GroundStreaming-edits-SEED.txt.
+    bool bNoSave = false;         // -GroundNoSave: the server neither loads nor saves edits.
 
     static FGroundStreamingOptions FromCommandLine(const TCHAR* CommandLine);
 };
@@ -135,6 +137,10 @@ private:
     void OnRep_Edits();
 
     void ApplyReplicatedEdits();
+    // Server only. The edit file for the current seed, or empty when saving is off.
+    FString EditsPath() const;
+    void LoadSavedEdits();
+    void SaveEdits() const;
     void Launch(streaming::Job Job);
     void Place(const streaming::Apply& Apply);
     void Release(streaming::TileKey Key);
