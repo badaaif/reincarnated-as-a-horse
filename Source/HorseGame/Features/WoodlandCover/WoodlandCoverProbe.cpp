@@ -21,8 +21,12 @@ AHorseRunner* WoodlandProbePeer(UWorld* World, const AHorseRunner& Self)
 constexpr double WoodlandProbeEndU = 1650; // Past the gateway, on the hill.
 // An old fir's trunk is about 34 cm in radius; a horse whose centre comes this close went into it.
 constexpr double WoodlandProbeInsideTrunk = 30;
-// Stopped against a fir: within this distance of its centre, below this speed, for this long.
-constexpr double WoodlandProbeNearFir = 300, WoodlandProbeStillSpeed = 40, WoodlandProbeStillSeconds = 1;
+constexpr double WoodlandProbeTrunkRadius = 34;
+// Stopped against a fir: in contact (trunk radius plus the horse's capsule radius, plus this slack),
+// moving toward or away from its centre slower than this, for this long. Sliding slowly along the
+// bark doesn't count against a stop, but galloping on past a fir after the gap is no stop either.
+constexpr double WoodlandProbeContactSlack = 40, WoodlandProbeStillSpeed = 40, WoodlandProbeStillSeconds = 1;
+constexpr double WoodlandProbeSlideSpeed = 150;
 } // namespace
 
 bool UWoodlandCoverProbe::Track(const AWoodlandCover& Woods, const AHorseRunner& Horse, float DeltaTime)
@@ -30,7 +34,8 @@ bool UWoodlandCoverProbe::Track(const AWoodlandCover& Woods, const AHorseRunner&
     const FVector At = Horse.GetActorLocation();
     const double Speed = Horse.GetVelocity().Size2D();
     const TArray<FVector>& Firs = Woods.LandmarkLocations();
-    bool bNearFir = false;
+    const double Contact = WoodlandProbeTrunkRadius + Horse.GetCapsuleComponent()->GetScaledCapsuleRadius() + WoodlandProbeContactSlack;
+    bool bPressed = false;
     for (int32 I = 0; I < Firs.Num(); ++I)
     {
         // Passing a fir: crossing the line through its trunk, within 6 m of it to the side.
@@ -40,7 +45,11 @@ bool UWoodlandCoverProbe::Track(const AWoodlandCover& Woods, const AHorseRunner&
             SlowestInGap = FMath::Min(SlowestInGap, Speed);
         const double Distance = FVector::Dist2D(At, Firs[I]);
         ClosestToFir = FMath::Min(ClosestToFir, Distance);
-        bNearFir |= Distance < WoodlandProbeNearFir;
+        if (Distance < Contact)
+        {
+            const double Inward = FVector::DotProduct(Horse.GetVelocity(), (Firs[I] - At).GetSafeNormal2D());
+            bPressed |= FMath::Abs(Inward) < WoodlandProbeStillSpeed && Speed < WoodlandProbeSlideSpeed;
+        }
     }
     PreviousX = At.X;
     if (ClosestToFir < WoodlandProbeInsideTrunk)
@@ -49,7 +58,7 @@ bool UWoodlandCoverProbe::Track(const AWoodlandCover& Woods, const AHorseRunner&
         return false;
     }
     // Only after the gallop through the gap: the ride back is the one that should end at a trunk.
-    StillSeconds = bDone || ThroughTheGap() ? (bNearFir && Speed < WoodlandProbeStillSpeed ? StillSeconds + DeltaTime : 0) : 0;
+    StillSeconds = bDone || ThroughTheGap() ? (bPressed ? StillSeconds + DeltaTime : 0) : 0;
     bStoppedAtFir |= StillSeconds >= WoodlandProbeStillSeconds;
     return true;
 }
@@ -101,13 +110,22 @@ void UWoodlandCoverProbe::Drive(AHorseRunner& Self, float DeltaTime)
         }
         if (TargetFir == INDEX_NONE)
             return Fail(TEXT("no old fir on this rider's side of the path"));
+        PushFrom = Self.GetActorLocation();
         Self.RequestGait(EHorseGait::Trot);
     }
     if (!bDone)
         Self.AddMovementInput(FVector(250, genfield::detail::pathCentre(Layout, U) + Lane - V, 0).GetSafeNormal());
     else if (!bStoppedAtFir)
-        // Keep pushing into the trunk: only its collision can hold the horse back.
-        Self.AddMovementInput((Woods->LandmarkLocations()[TargetFir] - Self.GetActorLocation()).GetSafeNormal2D());
+    {
+        // Keep re-aiming at the trunk's centre: only its collision can hold the horse back. A horse
+        // that slides around the bark and ends up beyond the fir, seen along the original push, was
+        // not stopped by it.
+        const FVector Fir = Woods->LandmarkLocations()[TargetFir];
+        const FVector Push = (Fir - PushFrom).GetSafeNormal2D();
+        if (FVector::DotProduct(Self.GetActorLocation() - Fir, Push) > 0)
+            return Fail(TEXT("slid around the old fir instead of stopping against its trunk"));
+        Self.AddMovementInput((Fir - Self.GetActorLocation()).GetSafeNormal2D());
+    }
     else
     {
         // Server corrections alone can stop a client that lacks the trunk, so this client must also
