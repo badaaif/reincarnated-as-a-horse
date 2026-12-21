@@ -1,0 +1,52 @@
+#pragma once
+
+#include "Components/ActorComponent.h"
+#include "HoofSpray.generated.h"
+
+class AHorseRunner;
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+
+// Client-side hoofbeat feedback: splashes and ripples in the stream, dust on the trail.
+// Small fixed pools of low-poly instances shrink away instead of fading.
+UCLASS()
+class UHoofSpray : public UActorComponent
+{
+    GENERATED_BODY()
+public:
+    UHoofSpray();
+    void Setup(UStaticMesh* Droplet, UStaticMesh* Puff, UStaticMesh* Ring);
+    virtual void OnRegister() override;
+    virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* Tick) override;
+
+    enum EKind : uint8 { Droplet, Puff, Ring, Kinds };
+
+    // Footfalls per second for a horse moving at Speed in a gait, from Aster's stride cycles.
+    static float BeatRate(uint8 Gait, float Speed);
+
+private:
+    struct FBit
+    {
+        FVector Location, Velocity;
+        float Age = 0, Life = 0, Size = 1, Yaw = 0;
+    };
+    struct FRider
+    {
+        float Beat = 0;
+        bool bFalling = false;
+    };
+
+    void Footfall(const AHorseRunner& Horse, int32 Burst);
+    void Emit(EKind Kind, const FVector& Location, const FVector& Velocity, float Life, float Size);
+
+    UPROPERTY()
+    TArray<TObjectPtr<UStaticMesh>> Meshes;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UInstancedStaticMeshComponent>> Pools;
+
+    TArray<FBit> Bits[Kinds];
+    int32 Next[Kinds] = {};
+    TMap<TWeakObjectPtr<AHorseRunner>, FRider> Riders;
+    FRandomStream Random{17};
+};

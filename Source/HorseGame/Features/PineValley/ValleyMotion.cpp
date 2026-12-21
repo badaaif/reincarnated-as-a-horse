@@ -1,11 +1,72 @@
 #include "Features/PineValley/ValleyMotion.h"
+#include "Features/PineValley/HoofSpray.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+#include "Pasture.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace PineValley
+{
+float TrailY(float X)
+{
+    const float Metres = X / 100.f;
+    return Metres < 4 ? 0 : -600.f * FMath::Square(FMath::Sin((Metres - 4) * 0.095f));
+}
+
+bool InStream(const FVector& Location)
+{
+    return Location.X > -700 && Location.X < -100;
+}
+
+TArray<FTransform> MeadowTufts()
+{
+    const FVector2D Buildings[] = {{1700, 500}, {3000, -1300}, {-3600, -600}, {2200, -60}};
+    FRandomStream Random(461);
+    TArray<FTransform> Tufts;
+    auto Place = [&](float X, float Y) {
+        if (FMath::Abs(Y - TrailY(X)) < 250 || (X > -760 && X < -40))
+            return;
+        for (const FVector2D& B : Buildings)
+            if (FVector2D::DistSquared(B, {X, Y}) < FMath::Square(450))
+                return;
+        const float Scale = Random.FRandRange(0.7f, 1.45f);
+        Tufts.Emplace(FRotator(0, Random.FRandRange(0, 360), 0), FVector(X, Y, -2), FVector(Scale));
+    };
+    // Dense along the trail where riders look, sparse across the rest of the valley floor.
+    for (int32 I = 0; I < 26000; ++I)
+    {
+        const float X = Random.FRandRange(-6000, 5500);
+        const float Side = Random.FRand() < .5f ? -1 : 1;
+        Place(X, TrailY(X) + Side * Random.FRandRange(250, 1600));
+    }
+    for (int32 I = 0; I < 6000; ++I)
+        Place(Random.FRandRange(-6500, 5800), Random.FRandRange(-6000, 6000));
+    return Tufts;
+}
+} // namespace PineValley
 
 UValleyMotionFeature::UValleyMotionFeature()
 {
     bEnabledByDefault = true;
+    static ConstructorHelpers::FObjectFinder<UMaterialParameterCollection> Collection(
+        TEXT("/Game/Features/PineValley/Weather.Weather"));
+    Weather = Collection.Object;
+    static ConstructorHelpers::FObjectFinder<UStaticMesh> Grass(TEXT("/Game/Features/PineValley/Tuft.Tuft"));
+    Tuft = Grass.Object;
+    for (const TCHAR* Name : {TEXT("Droplet"), TEXT("Puff"), TEXT("Ring")})
+    {
+        ConstructorHelpers::FObjectFinder<UStaticMesh> Mesh(
+            *FString::Printf(TEXT("/Game/Features/PineValley/%s.%s"), Name, Name));
+        Spray.Add(Mesh.Object);
+    }
 }
 
 void UValleyMotionFeature::OnWorldBeginPlay(UWorld& World)
@@ -16,6 +77,7 @@ void UValleyMotionFeature::OnWorldBeginPlay(UWorld& World)
         return;
 
     auto* Motion = NewObject<UValleyMotion>(World.GetWorldSettings());
+    Motion->Weather = Weather;
     for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
     {
         if (It->ActorHasTag(TEXT("ValleySails")))
@@ -28,9 +90,36 @@ void UValleyMotionFeature::OnWorldBeginPlay(UWorld& World)
             Motion->Clouds = *It;
         else if (It->ActorHasTag(TEXT("ValleyCurrent")))
             Motion->Current = *It;
+        else if (It->ActorHasTag(TEXT("ValleyBirds")))
+            Motion->Birds = *It;
     }
     if (ensure(Motion->Sails.IsValid() && Motion->Clouds.IsValid() && Motion->Current.IsValid()))
         Motion->RegisterComponent();
+
+    // Cosmetic and identical on every client, so nothing replicates.
+    FActorSpawnParameters Params;
+    Params.ObjectFlags |= RF_Transient;
+    auto* Meadow = World.SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, Params);
+    if (Tuft)
+    {
+        auto* Grass = NewObject<UHierarchicalInstancedStaticMeshComponent>(Meadow, TEXT("Meadow"));
+        Grass->SetMobility(EComponentMobility::Static);
+        Grass->SetStaticMesh(Tuft);
+        Grass->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Grass->SetCastShadow(false);
+        Grass->bAffectDistanceFieldLighting = false;
+        Grass->SetCullDistances(2600, 4200);
+        Grass->WorldPositionOffsetDisableDistance = 3000;
+        Meadow->SetRootComponent(Grass);
+        Grass->RegisterComponent();
+        Grass->AddInstances(PineValley::MeadowTufts(), false);
+    }
+    if (Spray.Num() == 3 && !Spray.Contains(nullptr))
+    {
+        auto* Hooves = NewObject<UHoofSpray>(Meadow, TEXT("HoofSpray"));
+        Hooves->Setup(Spray[0], Spray[1], Spray[2]);
+        Hooves->RegisterComponent();
+    }
 }
 
 UValleyMotion::UValleyMotion()
@@ -56,4 +145,33 @@ void UValleyMotion::TickComponent(float DeltaTime, ELevelTick TickType, FActorCo
         Sky->SetActorRotation(FRotator(0, Time * 0.85, 0));
     if (auto* Water = Current.Get())
         Water->SetActorLocation(FVector(0, FMath::Fmod(Time * 135., 1000.), 0));
+    // The model faces each bird clockwise around the valley.
+    if (auto* Flock = Birds.Get())
+        Flock->SetActorRotation(FRotator(0, -Time * 5.5, 0));
+
+    auto* Params = Weather ? GetWorld()->GetParameterCollectionInstance(Weather) : nullptr;
+    if (!Params)
+        return;
+    // One slow gusting wind for grass, trees and leaves.
+    const float Heading = 1.25f + 0.3f * FMath::Sin(Time * 0.05);
+    const float Gust = 0.85f + 0.35f * FMath::Sin(Time * 0.21) + 0.2f * FMath::Sin(Time * 0.53 + 1.3);
+    Params->SetVectorParameterValue(TEXT("Wind"), FLinearColor(FMath::Cos(Heading), FMath::Sin(Heading), Gust, 0));
+
+    // The four horses nearest the view part the grass around them.
+    FVector View = FVector::ZeroVector;
+    if (const auto* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager)
+        View = PC->PlayerCameraManager->GetCameraLocation();
+    TArray<FVector4, TInlineAllocator<16>> Hooves;
+    for (TActorIterator<AHorseRunner> It(GetWorld()); It; ++It)
+    {
+        const FVector Feet = It->GetActorLocation() - FVector(0, 0, It->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+        Hooves.Emplace(Feet.X, Feet.Y, Feet.Z, FVector::DistSquared(Feet, View));
+    }
+    Hooves.Sort([](const FVector4& A, const FVector4& B) { return A.W < B.W; });
+    for (int32 I = 0; I < 4; ++I)
+    {
+        const FLinearColor Value = I < Hooves.Num() ? FLinearColor(Hooves[I].X, Hooves[I].Y, Hooves[I].Z, 1)
+                                                    : FLinearColor(0, 0, -100000, 0);
+        Params->SetVectorParameterValue(*FString::Printf(TEXT("Hoof%d"), I), Value);
+    }
 }
