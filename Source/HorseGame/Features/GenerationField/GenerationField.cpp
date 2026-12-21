@@ -192,10 +192,19 @@ void AGenerationField::Rebuild()
             }
             Digest = genfield::mix(Digest ^ genfield::checksum(Surface));
             GenerationFieldMesh::ToSection(Surface, Vertices, Triangles, Normals, Colours);
-            Ground->CreateMeshSection(Section, Vertices, Triangles, Normals, NoUVs, Colours, NoTangents, true);
+            // Collision is cooked once below: a section created with collision recooks the whole mesh.
+            Ground->CreateMeshSection(Section, Vertices, Triangles, Normals, NoUVs, Colours, NoTangents, false);
             if (Paint)
                 Ground->SetMaterial(Section, Paint);
         }
+    if (Section > 0)
+    {
+        for (int32 I = 0; I + 1 < Section; ++I)
+            Ground->GetProcMeshSection(I)->bEnableCollision = true;
+        FProcMeshSection Last = *Ground->GetProcMeshSection(Section - 1);
+        Last.bEnableCollision = true;
+        Ground->SetProcMeshSection(Section - 1, Last); // Cooks every section's collision in one pass.
+    }
     BuiltChecksum = Digest;
     bBuilt = true;
     const TCHAR* Role = GetNetMode() == NM_Client ? TEXT("client") : TEXT("server");
