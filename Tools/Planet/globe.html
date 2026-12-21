@@ -1,0 +1,380 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width"
+/>
+<title>Planet field atlas</title>
+<style>
+  body {
+    margin: 0 auto;
+    max-width: 850px;
+    color: var(--foreground, #253632);
+    font: 14px/1.5 var(--font-sans, system-ui);
+  }
+  header,
+  nav,
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  header {
+    justify-content: space-between;
+  }
+  nav {
+    font-size: 13px;
+  }
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--border, #aab9b7);
+    border-radius: 6px;
+    padding: 5px 9px;
+  }
+  option {
+    color: CanvasText;
+    background: Canvas;
+  }
+  input {
+    accent-color: #41978a;
+    vertical-align: -2px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+    cursor: grab;
+  }
+  section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 175px;
+    align-items: center;
+  }
+  h2 {
+    font: 500 22px Georgia;
+    margin: 8px 0;
+  }
+  small,
+  dt,
+  footer {
+    font-size: 12px;
+    opacity: 0.8;
+  }
+  dl {
+    margin: 10px 0;
+  }
+  dd {
+    margin: 0 0 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  footer {
+    border-top: 1px solid var(--border, #ccd7d7);
+    padding-top: 8px;
+  }
+  @media (max-width: 550px) {
+    section {
+      display: block;
+    }
+    dl {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    h2 {
+      font-size: 19px;
+    }
+  }
+</style>
+<header>
+  <h2 id="nameplate"></h2>
+  <small id="stats"></small>
+</header>
+<nav>
+  <select id="layer" aria-label="Surface layer">
+    <option>Elevation</option>
+    <option>Basins</option>
+    <option>Temperature</option>
+    <option>Vegetation</option>
+    <option>Rainfall</option>
+    <option>Daylight</option>
+    <option>Plates</option>
+  </select>
+  <label><input type="checkbox" id="coast" checked />Coasts</label>
+  <label><input type="checkbox" id="rivers" checked />Drainage</label>
+  <label><input type="checkbox" id="grid" />Grid</label>
+  <button id="reset">Longest river</button>
+</nav>
+<label id="timeline"
+  >Simulation step
+  <input type="range" id="time" min="0" value="0" style="width: 55%" /><output
+    id="step"
+  ></output
+></label>
+<section>
+  <canvas width="1100" height="1100" id="map"></canvas>
+  <aside>
+    <small>SELECTED COURSE</small>
+    <h2 id="course"></h2>
+    <dl id="detail"></dl>
+  </aside>
+</section>
+<footer>
+  Drag to rotate · Select a land cell to trace its downhill route in gold. Blue
+  lines show contributing drainage networks.
+</footer>
+<script>
+  const initial = PLANET_DATA,
+    frames = [initial, ...initial.later],
+    { points: P, faces: F } = initial,
+    $ = (id) => document.getElementById(id);
+  let data = initial,
+    C = initial.cells;
+  const canvas = $("map"),
+    ctx = canvas.getContext("2d"),
+    n = C.length;
+  $("nameplate").textContent = "Field atlas · Seed " + data.seed;
+  function stats() {
+    $("stats").textContent =
+      "Step " +
+      data.step +
+      "  /  " +
+      n.toLocaleString() +
+      " cells  /  " +
+      Math.round((C.filter((c) => c[0] > 0).length / n) * 100) +
+      "% land";
+    $("step").textContent = data.step;
+  }
+  stats();
+  const path = (i) => {
+    let a = [];
+    while (i >= 0 && a.length < n) {
+      a.push(i);
+      i = C[i][1];
+    }
+    return a;
+  };
+  let selected = 0,
+    route = [],
+    yaw = 0,
+    pitch = 0,
+    points = [];
+  function select(i, center = false) {
+    selected = i;
+    route = path(i);
+    let c = C[i],
+      end = C[route.at(-1)],
+      km = 0;
+    for (let j = 1; j < route.length; j++) {
+      const a = P[route[j - 1]],
+        b = P[route[j]];
+      km +=
+        6371 *
+        Math.acos(
+          Math.min(
+            1,
+            a.reduce((s, x, k) => s + x * b[k], 0),
+          ),
+        );
+    }
+    if (center) {
+      let [x, y, z] = P[route[Math.floor(route.length / 2)]];
+      yaw = Math.atan2(y, x);
+      pitch = Math.asin(z);
+    }
+    $("course").textContent = Math.round(km).toLocaleString() + " km";
+    $("detail").innerHTML = [
+      ["Source cell", i + " · " + Math.round(c[0]) + " m"],
+      [
+        "Outlet",
+        (end[0] <= 0 ? "Ocean" : "Inland basin") + " · " + route.at(-1),
+      ],
+      ["Cells traversed", route.length],
+      ["Temperature", c[13].toFixed(1) + " °C"],
+      ["Plant cover", Math.round(c[20] * 100) + "%"],
+      ["Catchment at outlet", end[3] + " cells"],
+      ["Lineage", c[26] || "None"],
+      ["Recorded events", data.events.length],
+    ]
+      .map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>")
+      .join("");
+    draw();
+  }
+  function draw() {
+    const cy = Math.cos(yaw),
+      sy = Math.sin(yaw),
+      cp = Math.cos(pitch),
+      sp = Math.sin(pitch);
+    points = P.map(([x, y, z]) => {
+      let d = cy * x + sy * y;
+      return [
+        550 + 518 * (cy * y - sy * x),
+        550 - 518 * (cp * z - sp * d),
+        cp * d + sp * z,
+      ];
+    });
+    ctx.clearRect(0, 0, 1100, 1100);
+    let mode = $("layer").selectedIndex;
+    const line = (a, b, color, width) => {
+      ctx.beginPath();
+      ctx.moveTo(...a);
+      ctx.lineTo(...b);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    };
+    let shores = [];
+    for (let f of F) {
+      let [a, b, c] = f.map((i) => points[i]);
+      if (a[2] + b[2] + c[2] < 0) continue;
+      let avg = (k) => (C[f[0]][k] + C[f[1]][k] + C[f[2]][k]) / 3,
+        h = avg(0);
+      let shade = 0.8 + 0.17 * a[2] - 0.00014 * (a[0] + a[1] - 1100);
+      let color =
+        h < -3000
+          ? [23, 56, 85]
+          : h < -1500
+            ? [28, 78, 111]
+            : h < -500
+              ? [39, 107, 140]
+              : h < 0
+                ? [58, 143, 164]
+                : h < 350
+                  ? [166, 193, 120]
+                  : h < 900
+                    ? [103, 156, 96]
+                    : h < 1500
+                      ? [77, 126, 88]
+                      : h < 2200
+                        ? [174, 148, 103]
+                        : h < 3000
+                          ? [191, 175, 149]
+                          : [242, 240, 220];
+      if (mode === 2) {
+        let t = Math.max(0, Math.min(1, (avg(13) + 25) / 60));
+        color = [55 + 200 * t, 140 + 75 * Math.sin(t * 3.14), 225 - 165 * t];
+      }
+      if (mode === 3 && h > 0) {
+        let v = avg(20);
+        color = [209 - 165 * v, 173 - 40 * v, 107 - 24 * v];
+      }
+      if (mode === 4) {
+        let v = Math.min(1, avg(15) * 7);
+        color = [220 - 180 * v, 201 - 80 * v, 145 + 52 * v];
+      }
+      if (mode === 5) shade *= 0.22 + 0.9 * avg(17);
+      let fill =
+        "rgb(" + color.map((v) => Math.round(v * shade)).join(",") + ")";
+      if (mode === 6 || (mode === 1 && h > 0))
+        fill =
+          "hsl(" +
+          ((C[f[0]][mode === 6 ? 4 : 2] * 137.51) % 360) +
+          " 45% " +
+          54 * shade +
+          "%)";
+      ctx.beginPath();
+      ctx.moveTo(...a);
+      ctx.lineTo(...b);
+      ctx.lineTo(...c);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = $("grid").checked ? "#10232d88" : fill;
+      ctx.lineWidth = $("grid").checked ? 1.5 : 1;
+      ctx.stroke();
+      if ($("coast").checked) {
+        let cuts = [];
+        for (let j = 0; j < 3; j++) {
+          let u = f[j],
+            v = f[(j + 1) % 3],
+            s = C[u][0],
+            t = C[v][0];
+          if (s > 0 != t > 0)
+            cuts.push(
+              points[u].map((x, k) => x + ((points[v][k] - x) * s) / (s - t)),
+            );
+        }
+        if (cuts.length === 2) shores.push(cuts);
+      }
+    }
+    for (let [a, b] of shores) line(a, b, "#ddedcc", 2);
+    function edge(i, gold) {
+      let j = C[i][1];
+      if (j < 0 || points[i][2] < 0 || points[j][2] < 0) return;
+      line(
+        points[i],
+        points[j],
+        gold ? "#ffcd53" : "#8ae5fa",
+        gold ? 6 : Math.min(5, 1 + Math.sqrt(C[i][3])),
+      );
+    }
+    if ($("rivers").checked)
+      C.forEach((c, i) => {
+        if (c[3] >= 2) edge(i, false);
+      });
+    route.forEach((i) => edge(i, true));
+    for (let i of [selected, route.at(-1)])
+      if (points[i][2] > 0) {
+        ctx.beginPath();
+        ctx.arc(...points[i].slice(0, 2), 10, 0, 7);
+        ctx.fillStyle = "#ffce58";
+        ctx.fill();
+        ctx.strokeStyle = "#523719";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+  }
+  let drag;
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    drag = [e.clientX, e.clientY, yaw, pitch];
+  };
+  canvas.onpointermove = (e) => {
+    if (!drag) return;
+    let [x, y, u, v] = drag;
+    yaw = u - ((e.clientX - x) * 3) / canvas.clientWidth;
+    pitch = Math.max(
+      -1.57,
+      Math.min(1.57, v + ((e.clientY - y) * 3) / canvas.clientWidth),
+    );
+    draw();
+  };
+  canvas.onpointerup = (e) => {
+    if (drag && Math.hypot(drag[0] - e.clientX, drag[1] - e.clientY) < 5) {
+      let d = 70,
+        k = -1;
+      points.forEach(([x, y, z], i) => {
+        let r = Math.hypot(
+          x - (e.offsetX * 1100) / canvas.clientWidth,
+          y - (e.offsetY * 1100) / canvas.clientHeight,
+        );
+        if (z > 0 && C[i][0] > 0 && r < d) {
+          k = i;
+          d = r;
+        }
+      });
+      if (k >= 0) select(k);
+    }
+    drag = null;
+  };
+  canvas.onpointercancel = () => (drag = null);
+  document.querySelector("nav").onchange = draw;
+  $("reset").onclick = () =>
+    select(
+      C.reduce(
+        (best, c, i) => (path(i).length > path(best).length ? i : best),
+        0,
+      ),
+      true,
+    );
+  $("timeline").hidden = frames.length === 1;
+  $("time").max = frames.length - 1;
+  $("time").oninput = () => {
+    data = frames[+$("time").value];
+    C = data.cells;
+    stats();
+    select(selected);
+  };
+  $("reset").click();
+</script>
