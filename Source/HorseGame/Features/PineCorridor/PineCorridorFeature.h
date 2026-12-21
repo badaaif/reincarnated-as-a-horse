@@ -10,10 +10,8 @@ namespace PineCorridorArt
 {
 // The BiomeRecipes preset indices this slice registers on every peer.
 inline constexpr uint8 FirsIndex = 3, MixedIndex = 4;
-// The corridor's clearances on the stream StreamFord carved into this field, or empty with an error
-// when the field is too small for the corridor.
-HORSEGAME_API std::vector<biome::Override> Overrides(const genfield::Field& Field, const stream::Ground& Stream,
-                                                     const corridor::Design& Design, FString& Error);
+// Spawn a single corridor with all reservations already folded into its recipe.
+HORSEGAME_API void Spawn(UWorld& World, const biome::Recipe& Recipe);
 } // namespace PineCorridorArt
 
 // The pine corridor of #29 on the generation field and StreamFord's channel: a BiomeRecipes biome
@@ -23,7 +21,7 @@ HORSEGAME_API std::vector<biome::Override> Overrides(const genfield::Field& Fiel
 //
 // Opt-in on every process: -PastureFeatures=GenerationField,StreamFord,PineCorridor -FieldPatches=3x2
 // Planet ground is not supported yet: the region entry of #27 decides where a corridor goes.
-// StreamBanks is an alternative for now: with both listed, the corridor refuses to spawn.
+// With StreamBanks, the bank planner supplies the reserved corridor recipe.
 UCLASS()
 class UPineCorridorFeature : public UPastureFeature
 {

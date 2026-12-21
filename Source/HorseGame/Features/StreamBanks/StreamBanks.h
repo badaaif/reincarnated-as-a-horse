@@ -416,13 +416,11 @@ inline BankStones bankStones(const stream::Built& b, const Preset& p)
     return built;
 }
 
-// BiomeRecipes overrides for the cover: StreamFord's clearances, the safe spawns and every bank
-// solid. Field-local, as BiomeRecipes expects. A caller that runs BiomeRecipes' actor passes these
-// to ABiomeRecipes::ConfigureOverrides so its trees and logs match this plan.
-inline std::vector<biome::Override> coverOverrides(const stream::Built& b, const Preset& p, const BankStones& stones)
+// Reserve bank footprints in the caller's recipe before any patch is planned. The recipe
+// owns the channel policy (e.g. allowing reeds) and any route-specific openings.
+inline biome::Recipe reserveBanks(biome::Recipe recipe, const genfield::Layout& l, const Preset& p, const BankStones& stones)
 {
-    const genfield::Layout& l = b.field.layout;
-    std::vector<biome::Override> out = stream::overrides(*b.ground);
+    auto& out = recipe.overrides;
     for (const Spawn& s : stones.spawns)
         out.push_back({"SafeSpawn", s.x - l.originX, s.y - l.originY, s.x - l.originX, s.y - l.originY, p.spawnRadius, true, true, false});
     for (const rocks::Stone& s : stones.stones)
@@ -431,12 +429,12 @@ inline std::vector<biome::Override> coverOverrides(const stream::Built& b, const
             const double u = s.x - l.originX, v = s.y - l.originY;
             out.push_back({"BankSolid", u, v, u, v, rocks::detail::reach(s.footprint) + biome::detail::kCoverClearance, true, true, true});
         }
-    return out;
+    return recipe;
 }
 
 inline biome::Recipe coverRecipe(const stream::Built& b, const Preset& p, const BankStones& stones)
 {
-    return biome::single(*biome::presetByName(p.cover), coverOverrides(b, p, stones));
+    return reserveBanks(biome::single(*biome::presetByName(p.cover), stream::overrides(*b.ground)), b.field.layout, p, stones);
 }
 
 // One patch's bank stones and cover.

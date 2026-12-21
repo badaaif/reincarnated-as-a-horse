@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "Features/BiomeRecipes/BiomeRecipesActor.h"
 #include "Features/GenerationField/GenerationField.h"
+#include "Features/PineCorridor/PineCorridorFeature.h"
 #include "Features/RockCover/RockCoverActor.h"
 #include "Features/StreamFord/StreamFordActor.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -198,6 +199,16 @@ void AStreamBanks::SpawnCover(const stream::Built& Built, const banks::Preset& P
         UE_LOG(LogTemp, Error, TEXT("StreamBanks: a BiomeRecipes actor already exists; enable StreamBanks instead of BiomeRecipes"));
         return;
     }
+    if (GetWorld()->GetSubsystem<UPineCorridorFeature>())
+    {
+        const auto Error = corridor::validate(Built.field.layout, {});
+        if (Error.empty())
+        {
+            PineCorridorArt::Spawn(*GetWorld(), banks::reserveBanks(corridor::recipe(*Built.ground), Built.field.layout, Preset, Stones));
+            return;
+        }
+        UE_LOG(LogTemp, Warning, TEXT("StreamBanks using default cover: %s"), UTF8_TO_TCHAR(Error.c_str()));
+    }
     FActorSpawnParameters Params;
     Params.bDeferConstruction = true;
     auto* Biome = GetWorld()->SpawnActor<ABiomeRecipes>(ABiomeRecipes::StaticClass(), FTransform::Identity, Params);
@@ -209,7 +220,7 @@ void AStreamBanks::SpawnCover(const stream::Built& Built, const banks::Preset& P
     Definition.bVista = false; // The stream's own clearances keep the views open.
     Biome->Configure(Definition);
     // The same overrides banks::coverRecipe plans with, so the cover matches the offline plan.
-    Biome->ConfigureOverrides(banks::coverOverrides(Built, Preset, Stones));
+    Biome->ConfigureOverrides(banks::coverRecipe(Built, Preset, Stones).overrides);
     Biome->FinishSpawning(FTransform::Identity);
 }
 

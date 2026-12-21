@@ -74,7 +74,7 @@ EXTRA_ARGS="-FieldPatches=3x2" ./Tools/test-server.sh GenerationField StreamFord
 `UPineCorridorFeature` works as follows:
 - **Every peer** registers the two presets with BiomeRecipes as indices 3 and 4.
 - **The server** waits until StreamFord has carved its stream into the field, takes the corridor's clearances from that carved stream, then spawns the biome actor with the blend and those clearances. Only the indices and clearances replicate.
-- **Exclusive:** use it instead of BiomeRecipes and the three cover slices, not beside them. StreamBanks is an alternative for now: with both listed, the corridor logs an error and doesn't spawn, because two biomes would ignore each other's solids.
+- **With [StreamBanks](../StreamBanks/README.md)** the server lets the bank planner spawn one corridor after reserving solid stones and safe starts. Leave out BiomeRecipes and the individual cover features in both modes.
 
 `UPineCorridorProbe` has each rider:
 - check that its trunks match the server's;
