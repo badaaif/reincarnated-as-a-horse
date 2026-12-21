@@ -119,39 +119,59 @@ scene.collection.children.link(wardrobe)
 gold = mat("Shades • gold", (0.86, 0.56, 0.1), 0.35, 0.8)
 lens = mat("Shades • lens", (0.012, 0.016, 0.03), 0.12)
 glint = mat("Shades • glint", (0.62, 0.78, 0.92), 0.3)
-glasses = Builder()
-head_centre = Vector((-1.19, 0, 1.99))
-muzzle = Vector((-0.608, 0, -0.793))  # Head bone direction
-ahead_axis = (muzzle + Vector((-1, 0, 0))).normalized()  # halfway to level
-# Aviator teardrop: u points toward the muzzle, v toward the forelock.
-TEARDROP = [(-1, 0.5), (-0.4, 0.72), (0.45, 0.7), (1, 0.42), (0.98, -0.2),
-            (0.6, -0.72), (-0.1, -0.9), (-0.72, -0.5)]
-WIDTH, HEIGHT = 0.11, 0.085
-corners = {}
-for side in (-1, 1):
-    eye = Vector((-1.187, 0.141 * side, 1.991))
-    normal = (Vector((0, side, 0)) * 0.8 + ahead_axis * 0.6).normalized()
-    u = (ahead_axis - normal * ahead_axis.dot(normal)).normalized()
-    v = normal.cross(u) * side
-    centre = eye + normal * 0.06 + u * 0.01
-    outline = lambda scale: [centre + (u * a * WIDTH + v * c * HEIGHT) * scale for a, c in TEARDROP]
-    glasses.add(slab(outline(1.14), -normal, 0.014), 0, normal)  # rim
-    glasses.add(slab(outline(1), normal, 0.006), 1, normal)
-    stripe = [centre + normal * 0.0065 + u * a + v * c for a, c in
-              ((-0.04, 0.06), (-0.005, 0.06), (0.06, -0.04), (0.025, -0.04))]
-    glasses.add(slab(stripe, normal, 0.001), 2, normal)
-    corners[side] = (centre + (u * 0.95 + v * 0.1) * WIDTH * 1.1,
-                     centre + (u * -1 + v * 0.45) * WIDTH * 1.1)
-# The bridge crosses the face below the forelock.
-nose = surface(head_centre + Vector((0, 0, -0.06)), Vector((-1, 0, 0.15)), 0.035)
-bridge = bend(corners[-1][0], nose, corners[1][0], 9)
-glasses.add(tube(bridge, 0.011), 0, [p - head_centre for p in bridge for _ in range(4)])
-for side in (-1, 1):
-    hinge = corners[side][1]
-    ear = Vector((-1.03, 0.175 * side, 2.05))
-    temple = bend(hinge, hinge.lerp(ear, 0.5) + Vector((0, 0.012 * side, 0)), ear, 5)
-    glasses.add(tube(temple, 0.01), 0, Vector((0, side, 0)))
-shades = glasses.object("Shades • aviators", [gold, lens, glint])
+# The two heads share eye positions within 12 mm. Each lens wraps one side
+# of the skull. The bridge follows the blaze instead of crossing the eyes.
+frames_by_style = {}
+for style, materials in (
+    ("Shades • aviators", [gold, lens, glint]),
+    ("Shutter shades • party", [mat("Shutter • lime", (.18, .85, .2)), mat("Shutter • black", (.02,) * 3)]),
+    ("Pixel shades • deal with it", [mat("Pixel • black", (.01,) * 3), mat("Pixel • white", (.9,) * 3)]),
+):
+    glasses = Builder()
+    pixel = style.startswith("Pixel")
+    shutter = style.startswith("Shutter")
+    for side in (-1, 1):
+        normal = Vector((-.40, side, -.12)).normalized()
+        u = Vector((-1, -.40 * side, 0)).normalized()
+        v = normal.cross(u) * side
+        centre = Vector((-1.203, .187 * side, 1.993))
+
+        def point(x, y, depth=0):
+            return centre + u * x + v * y + normal * depth
+
+        def plate(coords, colour, depth, thickness):
+            glasses.add(slab([point(x, y, depth) for x, y in coords], normal, thickness), colour, normal)
+
+        if pixel:
+            # Stair-step silhouette and a pair of diagonal checkerboard reflections.
+            plate([(-.11, .065), (.11, .065), (.11, -.021), (.088, -.021),
+                   (.088, -.043), (.066, -.043), (.066, -.065), (-.066, -.065),
+                   (-.066, -.043), (-.088, -.043), (-.088, -.021), (-.11, -.021)], 0, -.009, .018)
+            for col in (-.071, -.022):
+                for row in range(3):
+                    x, y = col + row * .023, .037 - row * .023
+                    plate([(x, y), (x+.022, y), (x+.022, y-.022), (x, y-.022)], 1, .009, .002)
+        else:
+            rim = [(-.11, .045), (-.078, .071), (.069, .071), (.11, .042),
+                   (.10, -.028), (.058, -.077), (-.027, -.083), (-.092, -.044)]
+            plate(rim, 0, -.009, .015)
+            plate([(.87*x, .83*y) for x, y in rim], 1, .006, .003)
+            if shutter:
+                for y in (-.036, -.012, .012, .036):
+                    width = .088 if y < 0 else .098
+                    plate([(-width,y), (width,y), (width,y+.012), (-width,y+.012)], 0, .009, .005)
+            else:
+                plate([(-.056,.049), (-.022,.049), (.045,-.044), (.011,-.044)], 2, .009, .002)
+        bridge = [point(.095, .024), Vector((-1.314, .108 * side, 2.0)),
+                  Vector((-1.331, .054 * side, 1.99)), Vector((-1.339, 0, 1.99))]
+        glasses.add(tube(bridge, .012 if pixel else .009), 0, Vector((-1, 0, 0)))
+        arm = [point(-.096, .029), Vector((-1.064, side*.216, 2.056)),
+               Vector((-.999, side*.198, 2.075)), Vector((-.972, side*.19, 2.04))]
+        glasses.add(tube(arm, .011), 0, normal)
+    obj = glasses.object(style, materials)
+    obj["slot"] = "face"
+    obj["lets_through"] = "Mane"
+    frames_by_style[obj] = glasses.push
 
 # --- Bandana -------------------------------------------------------------
 red = mat("Bandana • red", (0.6, 0.035, 0.03), 0.9)
@@ -257,13 +277,14 @@ def skin_to_rig(obj, fixed=None):
     obj.modifiers.new("Armature", "ARMATURE").object = rig
 
 
-skin_to_rig(shades, fixed="Head")
+for shades in frames_by_style:
+    skin_to_rig(shades, fixed="Head")
 skin_to_rig(bandana)
 rig.data.pose_position = "POSE"
 
 # --- Clear the skin on every frame ----------------------------------------
-horse = [o for o in rig.children if o.type == "MESH" and o not in (shades, bandana)]
-against = {shades: horse, bandana: [o for o in horse if not o.name.startswith("Mane")]}
+horse = [o for o in rig.children if o.type == "MESH" and o.name not in wardrobe.objects]
+against = {obj: [o for o in horse if not o.name.startswith("Mane")] for obj in wardrobe.objects}
 strips = rig.animation_data.nla_tracks[0].strips
 frames = [f for s in strips for f in range(round(s.frame_start), round(s.frame_end))]
 
@@ -312,10 +333,11 @@ def clear(obj, push, step=0.003, whole=False):
           "busiest frames", sorted(worst.items(), key=lambda kv: -kv[1])[:4])
 
 
-clear(shades, glasses.push, whole=True)  # keep the frame's shape
+for shades, directions in frames_by_style.items():
+    clear(shades, directions, whole=True)
 clear(bandana, cloth.push)
 scene.frame_set(1)
-for obj in (shades, bandana):
+for obj in wardrobe.objects:
     print(obj.name, len(obj.data.vertices), "verts",
           sum(len(p.vertices) - 2 for p in obj.data.polygons), "tris",
           sorted(g.name for g in obj.vertex_groups))

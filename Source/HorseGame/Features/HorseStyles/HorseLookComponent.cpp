@@ -160,12 +160,25 @@ UHorseWardrobe* UHorseLookComponent::Wardrobe() const
 
 bool UHorseLookComponent::Paint(const FHorseLook& Next)
 {
-    if (!Body.IsValid())
+    auto* Naqeeb = GetOwner()->FindComponentByClass<UNaqeebMesh>();
+    if (!Naqeeb || !Naqeeb->Feature)
+        return false;
+    FString Why;
+    const FHorseLook Safe = HorseLook::Check(Next, Why) ? Next : FHorseLook();
+    USkeletalMesh* Model = Safe.bClassic ? Naqeeb->Feature->ClassicModel.Get() : Naqeeb->Feature->Model.Get();
+    if (!Model)
+        return false;
+    if (Body.Get() != Naqeeb || Naqeeb->GetSkeletalMeshAsset() != Model)
     {
-        auto* Naqeeb = GetOwner()->FindComponentByClass<UNaqeebMesh>();
-        if (!Naqeeb || !Naqeeb->GetSkeletalMeshAsset())
-            return false;
         Body = Naqeeb;
+        if (Naqeeb->GetSkeletalMeshAsset() != Model)
+        {
+            Naqeeb->EmptyOverrideMaterials();
+            Naqeeb->SetSkeletalMesh(Model, false);
+        }
+        Paints.Reset();
+        for (int32& Slot : Slots)
+            Slot = INDEX_NONE;
         // Find the slots by name so a reordered import still paints the right parts.
         const TCHAR* Keys[] = {TEXT("Copper"), TEXT("Espresso"), TEXT("Ivory"), TEXT("Velvet")};
         const TArray<FSkeletalMaterial>& Materials = Naqeeb->GetSkeletalMeshAsset()->GetMaterials();
@@ -178,8 +191,6 @@ bool UHorseLookComponent::Paint(const FHorseLook& Next)
                     Slots[K] = I;
         }
     }
-    FString Why;
-    const FHorseLook Safe = HorseLook::Check(Next, Why) ? Next : FHorseLook();
     const HorseLook::FCoat& Coat = HorseLook::Coats()[Safe.Coat];
     // Unchanged parts keep Naqeeb's imported materials, so the default look costs nothing extra.
     Tint(Slots[0], Coat.Body, Safe.Coat == 0);

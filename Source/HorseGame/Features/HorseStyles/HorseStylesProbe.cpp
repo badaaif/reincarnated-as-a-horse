@@ -1,11 +1,13 @@
 #include "Features/HorseStyles/HorseStylesProbe.h"
 #include "Features/HorseStyles/HorseLookComponent.h"
 #include "Features/HorseStyles/HorseStyles.h"
+#include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Pasture.h"
 
 FHorseLook UHorseLookProbe::Wanted()
 {
     FHorseLook Look;
+    Look.bClassic = true;
     Look.PastLife = 1; // ACCOUNTANT
     Look.Coat = 2;     // PALOMINO
     Look.Mane = 3;     // FLAXEN
@@ -32,7 +34,9 @@ void UHorseLookProbe::Watch(AHorseRunner& Peer, float DeltaTime)
     const auto* Clothes = Peer.FindComponentByClass<UHorseWardrobe>();
     const uint16 Expected = HorseLook::OutfitOf(Wanted()); // crown and bell collar
     const bool bDressed = Clothes && Clothes->Wearing(Expected);
-    if (Look && Look->IsShowing(Wanted()) && bDressed && Look->IsCoatTinted() && Look->TagText() == TEXT("PROBE") &&
+    const auto* Mesh = Peer.FindComponentByClass<UNaqeebMesh>();
+    if (Mesh && Mesh->Feature && Mesh->GetSkeletalMeshAsset() == Mesh->Feature->ClassicModel.Get() &&
+        Look && Look->IsShowing(Wanted()) && bDressed && Look->IsCoatTinted() && Look->TagText() == TEXT("PROBE") &&
         Look->IsTagVisible())
     {
         Pass(TEXT("peer wears a palomino coat, crown and bell collar under a PROBE tag"));

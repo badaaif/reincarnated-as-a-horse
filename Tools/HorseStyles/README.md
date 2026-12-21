@@ -2,7 +2,7 @@
 
 Before a first ride, the **Rebirth Office** asks who you were before you became a horse. Pick a past life, a name, a coat, a mane, markings and something to wear for each of the head, face, neck and back. A clerk comments on every choice. **Surprise me** fills in the whole form, and **Stamp & ride** sends the look to the server with a rubber stamp and a happy hop. Other riders see your coat and outfit, with your name and former job floating above your horse.
 
-The wearables are gold aviator sunglasses and a red cowboy bandana, plus ten accessories fitted from downloaded CC0 models. Naqeeb looks the same without them. Nothing here changes `Art/Naqeeb-Diorama.blend` or the Ride Naqeeb assets.
+The wearables are gold aviator sunglasses and a red cowboy bandana, plus two wraparound frames and eight accessories fitted from downloaded CC0 models. Naqeeb looks the same without them. Nothing here changes `Art/Naqeeb-Diorama.blend` or the Ride Naqeeb assets.
 
 ![The twelve coats with their usual manes](Rebirth-Coats.jpg)
 
@@ -37,8 +37,8 @@ Put Blender 5.2 on PATH and run from the project root.
 
 The steps write to `build/horse-styles`:
 
-1. `model.py` fits both styles to Naqeeb's skin from the diorama scene and saves `Naqeeb-Styles.blend`, with the styles in the **Horse styles • optional** collection. The sunglasses follow the `Head` bone. The bandana copies the skin weights of the body under each vertex. Both are pushed outward until they clear Naqeeb on every frame of every gait.
-2. `accessories.py` imports the ten sources, scales and places them on Naqeeb, flattens their textures into matte colours, and adds them to the same collection. Head and face styles follow the `Head` bone. The straps and bedroll take the skin weights of the body beneath them. The bell and bags take only the neck and back weights, so they do not swing with the legs. Each part then moves out until it clears Naqeeb on every frame. Pass `-- --fast --only Crown,Bell` to place a few styles quickly without that pass.
+1. `model.py` fits three pairs of glasses and the bandana to Naqeeb's skin from the diorama scene and saves `Naqeeb-Styles.blend`, with the styles in the **Horse styles • optional** collection. The sunglasses follow the `Head` bone. The bandana copies the skin weights of the body under each vertex. Both are pushed outward until they clear Naqeeb on every frame of every gait.
+2. `accessories.py` imports the eight remaining sources, scales and places them on Naqeeb, flattens their textures into matte colours, and adds them to the same collection. Head and face styles follow the `Head` bone. The straps and bedroll take the skin weights of the body beneath them. The bell and bags take only the neck and back weights, so they do not swing with the legs. Each part then moves out until it clears Naqeeb on every frame. Pass `-- --fast --only Crown,Bell` to place a few styles quickly without that pass.
 3. `check.py` fails if any style cuts into or sits inside Naqeeb's body, mane, tail, eyes or nostrils in walk, trot, canter, gallop or jump, or exceeds 1,500 triangles. A style's `lets_through` property names what may pass through it: the mane falls over the bandana, collar and glasses, ears and mane poke through the hats, and the tail swings over the back styles.
 4. `export.py` writes `SK_Style_<Name>.fbx` for every style, such as `SK_Style_BellCollar.fbx`, skinned to Naqeeb's 36-bone skeleton in centimetres with the same axes as `Tools/RideNaqeeb/export.py`.
 5. With `--preview`, `preview.py` renders the first two styles from four views and each accessory alone as `preview-<Name>.png`.
@@ -53,6 +53,7 @@ The HorseStyles feature is on by default. Each rider starts bare. Press **H** fo
 
 The trail menu opens the office before a first ride or a first join, and from **REINCARNATE** on the title and Escape menus. Up and Down choose a line, Left and Right change it, typing fills in the name, mouse clicks and the wheel change lines, dragging beside the form turns the camera, R surprises and Escape backs out without changing anything. The office's code is in `Source/HorseGame/Features/HorseStyles`.
 
+- **Model.** Choose DIORAMA for the new bay or CLASSIC for the original horse. Switching preserves the coat and all four outfit slots. Stamp the form to save the model and show it to other riders.
 - **Look.** `FHorseLook` holds eight small numbers and a name. The catalog in `HorseLook.cpp` lists 11 past lives, 12 coats, 8 manes, 4 markings and the wardrobe's choices for each slot, with the clerk's lines. Coats avoid the meadow's greens. The mane colour also paints the tail and lower legs.
 - **Server.** Each horse gets a replicated `UHorseLookComponent`. The owning player calls `Request`. The server accepts only a look that passes `HorseLook::Check` and otherwise sends the rider a reason, such as *THE OFFICE HAS NO COAT NUMBER 200.* An accepted look also sets the wardrobe's outfit through `HorseLook::OutfitOf`, so H, J, K and L keep working afterwards. The rider shows the requested look at once, keeps it until the server agrees and reverts on a refusal. A late joiner receives the current look with the horse.
 - **Paint.** Each client tints Naqeeb's coat, points, markings and muzzle with dynamic instances of `Coat`. Unchanged parts keep Naqeeb's imported materials.
@@ -90,7 +91,7 @@ The unit tests also cover the office catalog, the server's rules, repeatable sur
 
 - From the chase camera, behind your own horse, the face and neck styles show only as small hints of colour. The hats, headphones, saddlebags and bedroll read from behind. Other riders see the rest from the side.
 - The hats rest on top of the mane, so they sit high on the head. The mane and ears poke through the brims as the head moves.
-- The glasses sit in front of the face rather than over the eyes, which are on the sides of a horse's head. The temples pass beside the eyes.
+- The aviators, shutters and pixel shades wrap around the side-facing eyes. All three follow the Head bone.
 - The bell hangs about 12 cm in front of the chest so the chest can swell in the gallop and jump. A short leather drop links it to the collar.
 - The jump folds the neck and chest into the flap, so the clearance pass leaves the flap's lower edge standing slightly off the throat at rest.
 - Naqeeb's blaze and socks share one material, so markings change both together. **Plain** paints them in the coat colour, so a leg with a white sock shows a coat-coloured patch below the darker lower leg.

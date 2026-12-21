@@ -18,6 +18,7 @@ class SRebirthOffice final : public SLeafWidget
     {
         PastLife,
         Name,
+        Model,
         Coat,
         Mane,
         Markings,
