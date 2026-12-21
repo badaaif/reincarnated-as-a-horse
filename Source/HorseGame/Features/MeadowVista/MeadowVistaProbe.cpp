@@ -105,6 +105,13 @@ void UMeadowVistaProbe::Drive(AHorseRunner& Self, float DeltaTime)
                 Fail(TEXT("the fan never took a server time"));
             return;
         }
+        // The farm must turn from the replicated server clock, not a local one: the time it applied
+        // is at most a frame behind this client's own view of server time (0.25 s allows a hitch).
+        const AGameStateBase* State = GetWorld()->GetGameState();
+        const double Now = State ? State->GetServerWorldTimeSeconds() : -1;
+        const double Lag = Now - Time;
+        if (!State || Lag < -0.001 || Lag > FMath::Max(2.0 * GetWorld()->GetDeltaSeconds(), 0.25))
+            return Fail(FString::Printf(TEXT("the fan applied server time %.4f, but this client's server time is %.4f"), Time, Now));
         const double Want = vista::fanDegrees(Time, Farm->WindInput());
         double Off = FMath::Abs(Farm->FanDegrees() - Want);
         Off = FMath::Min(Off, 360 - Off);
