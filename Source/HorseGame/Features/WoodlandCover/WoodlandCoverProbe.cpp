@@ -1,5 +1,6 @@
 #include "Features/WoodlandCover/WoodlandCoverProbe.h"
 
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Features/GenerationField/GenerationField.h"
@@ -109,6 +110,21 @@ void UWoodlandCoverProbe::Drive(AHorseRunner& Self, float DeltaTime)
         Self.AddMovementInput((Woods->LandmarkLocations()[TargetFir] - Self.GetActorLocation()).GetSafeNormal2D());
     else
     {
+        // Server corrections alone can stop a client that lacks the trunk, so this client must also
+        // find the trunk itself: its own capsule, swept toward the fir, hits the cover's collision.
+        const FVector From = Self.GetActorLocation();
+        const FVector Fir = Woods->LandmarkLocations()[TargetFir];
+        const FVector To = From + (FVector(Fir.X, Fir.Y, From.Z) - From).GetSafeNormal2D() * 150;
+        const UCapsuleComponent* Capsule = Self.GetCapsuleComponent();
+        FCollisionQueryParams Query(TEXT("WoodlandCoverProbe"), false, &Self);
+        FHitResult Hit;
+        const bool bHit = GetWorld()->SweepSingleByChannel(Hit, From, To, FQuat::Identity, Capsule->GetCollisionObjectType(),
+                                                          FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),
+                                                                                       Capsule->GetScaledCapsuleHalfHeight()),
+                                                          Query);
+        if (!bHit || Hit.GetActor() != Woods)
+            return Fail(FString::Printf(TEXT("stopped near an old fir, but this client's own sweep toward it hit %s"),
+                                        bHit && Hit.GetActor() ? *Hit.GetActor()->GetName() : TEXT("nothing")));
         const auto* Watcher = Peer->FindComponentByClass<UWoodlandCoverProbe>();
         if (Watcher && Watcher->ThroughTheGap() && Watcher->StoppedAtFir())
             return Pass(FString::Printf(TEXT("both riders went between the old firs and stopped against one, closest %.0f cm from its centre; %d solid trunks and logs"),
