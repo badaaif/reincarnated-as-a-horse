@@ -24,7 +24,7 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "layout") && i + 1 < argc)
             out = argv[++i];
     }
-    if (const std::string error = vista::check(place); !error.empty())
+    if (const std::string error = vista::validatePlace(place); !error.empty())
         return std::fprintf(stderr, "%s\n", error.c_str()), 1;
     FILE* file = out ? std::fopen(out, "w") : nullptr;
     if (!file)

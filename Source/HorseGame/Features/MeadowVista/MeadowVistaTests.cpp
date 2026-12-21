@@ -26,8 +26,8 @@ bool FMeadowVistaFarm::RunTest(const FString& Parameters)
 {
     const vista::Place Moved = MeadowVistaArt::PlaceFrom(TEXT("-FarmAt=-2600,2800,135"));
     TestTrue(TEXT("Parsed placement"), Moved.x == -2600 && Moved.y == 2800 && Moved.yaw == 135);
-    TestTrue(TEXT("Both placements fit"), vista::check(vista::Place()).empty() && vista::check(Moved).empty());
-    TestFalse(TEXT("On the field is refused"), vista::check({1800, 400, 0}).empty());
+    TestTrue(TEXT("Both placements fit"), vista::validatePlace(vista::Place()).empty() && vista::validatePlace(Moved).empty());
+    TestFalse(TEXT("On the field is refused"), vista::validatePlace({1800, 400, 0}).empty());
     const TArray<MeadowVistaArt::FSolidBox> Home = MeadowVistaArt::SolidBoxes({}), Away = MeadowVistaArt::SolidBoxes(Moved);
     TestEqual(TEXT("Stable, seven fence segments and four legs"), Home.Num(), 12);
     TestEqual(TEXT("Same boxes after moving"), Away.Num(), Home.Num());
@@ -35,8 +35,11 @@ bool FMeadowVistaFarm::RunTest(const FString& Parameters)
         TestTrue(TEXT("Extents unchanged by moving"), Home[I].Extent.Equals(Away[I].Extent));
     // The fence box is exactly the visible rail line: 3 m long, 20 cm thick, 1.2 m tall.
     TestTrue(TEXT("Fence box"), Home[1].Extent.Equals(FVector(150, 10, 60)));
-    double Before = vista::fanDegrees(100.5), After = vista::fanDegrees(100.5);
-    TestEqual(TEXT("Fan from server time"), Before, After);
+    // 0.5 wind turns the fan at 42 degrees per second: 10 s is 420 degrees, or 60 after one turn.
+    const vista::Wind Half{0, 0.5};
+    TestEqual(TEXT("Fan angle at a known time"), vista::fanDegrees(10, Half), 60.0, 1e-9);
+    TestTrue(TEXT("Fan turns between two server times"), FMath::Abs(vista::fanDegrees(10, Half) - vista::fanDegrees(11, Half)) > 1);
+    TestEqual(TEXT("Same server time, same angle"), vista::fanDegrees(123.25, Half), vista::fanDegrees(123.25, Half));
     return true;
 }
 
