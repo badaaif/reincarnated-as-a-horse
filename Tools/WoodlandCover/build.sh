@@ -1,0 +1,9 @@
+#!/bin/bash
+# Builds and runs the offline woodland tests and the CSV writer. No engine needed.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mkdir -p build
+flags=(-std=c++20 -O2 -ffp-contract=off -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -ISource/HorseGame)
+"${CXX:-c++}" "${flags[@]}" Tools/WoodlandCover/tests.cpp -o build/woodland-cover-tests
+"${CXX:-c++}" "${flags[@]}" Tools/WoodlandCover/main.cpp -o build/woodland-cover
+build/woodland-cover-tests
