@@ -80,7 +80,8 @@ In the engine:
 
 ```sh
 ./Tools/test-unit.sh HorseGame.WoodlandCover
-./Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe        # the default 2 × 1 field; test-server.sh cannot pass -FieldPatches
+./Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe        # the default 2 × 1 field
+EXTRA_ARGS="-FieldPatches=2x2" ./Tools/test-server.sh GenerationField WoodlandCover WoodlandCoverProbe   # the 2 × 2 showcase, once #86 lands
 ./Tools/WoodlandCover/test-session.sh                                          # 2 × 2, two riders, a late joiner
 ./Tools/server.sh run -PastureFeatures=GenerationField,WoodlandCover -FieldPatches=2x2 -WoodlandTint=Autumn
 ./Tools/server.sh join 127.0.0.1:7777 -PastureFeatures=GenerationField,WoodlandCover
