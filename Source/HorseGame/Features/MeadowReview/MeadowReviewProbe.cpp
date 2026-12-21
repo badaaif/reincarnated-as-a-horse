@@ -148,8 +148,13 @@ void UMeadowReviewProbe::Drive(AHorseRunner& Self, float DeltaTime)
         }
         Self.AddMovementInput(FVector(ToGoal.X, ToGoal.Y, 0).GetSafeNormal());
         // A horse snagged on anything stops getting closer.
-        SinceProgress = ToGoal.Size() < BestRemaining - 50 ? 0.f : SinceProgress + DeltaTime;
-        BestRemaining = FMath::Min(BestRemaining, ToGoal.Size());
+        if (ToGoal.Size() < BestRemaining - 50)
+        {
+            BestRemaining = ToGoal.Size();
+            SinceProgress = 0;
+        }
+        else
+            SinceProgress += DeltaTime;
         if (SinceProgress > 12)
             Fail(FString::Printf(TEXT("role %d stuck at (%.0f, %.0f) on the way to %s"), Role, At.X, At.Y, UTF8_TO_TCHAR(Target.name)));
         else if (Elapsed > 150)
