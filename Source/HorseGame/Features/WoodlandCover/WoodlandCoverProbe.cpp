@@ -22,7 +22,7 @@ constexpr double WoodlandProbeEndU = 1650; // Past the gateway, on the hill.
 // An old fir's trunk is about 34 cm in radius; a horse whose centre comes this close went into it.
 constexpr double WoodlandProbeInsideTrunk = 30;
 constexpr double WoodlandProbeTrunkRadius = 34;
-// Stopped against a fir: in contact (trunk radius plus the horse's capsule radius, plus this slack),
+// Stopped against a fir: in contact (trunk radius plus the horse's head-on body reach, plus this slack),
 // moving toward or away from its centre slower than this, for this long. Sliding slowly along the
 // bark doesn't count against a stop, but galloping on past a fir after the gap is no stop either.
 constexpr double WoodlandProbeContactSlack = 40, WoodlandProbeStillSpeed = 40, WoodlandProbeStillSeconds = 1;
@@ -34,7 +34,7 @@ bool UWoodlandCoverProbe::Track(const AWoodlandCover& Woods, const AHorseRunner&
     const FVector At = Horse.GetActorLocation();
     const double Speed = Horse.GetVelocity().Size2D();
     const TArray<FVector>& Firs = Woods.LandmarkLocations();
-    const double Contact = WoodlandProbeTrunkRadius + Horse.GetCapsuleComponent()->GetScaledCapsuleRadius() + WoodlandProbeContactSlack;
+    const double Contact = WoodlandProbeTrunkRadius + 156.0 + WoodlandProbeContactSlack;
     bool bPressed = false;
     for (int32 I = 0; I < Firs.Num(); ++I)
     {

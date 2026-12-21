@@ -1,13 +1,15 @@
 # Reincarnated as a Horse
 
-## Temporary workflow while we build the foundation
+## Fast agent workflow
 
-Follow these steps whenever you start or resume changes. They stay in effect until the project owner removes this section. Honor requests to keep work local or PR-only.
+Follow these steps whenever you start or resume changes. Honor requests to keep work local or PR-only.
 
-1. Fetch `origin/main` and list all open PRs. Give each diff a quick review for regressions and conflicts. Check CI and unresolved reviews. Leave drafts and blocked PRs open, report why, and continue with the others.
-2. For each ready PR targeting `main`, merge the reviewed commit into a clean branch based on the latest `origin/main`. [Verify the result](docs/contributing.md#verify-the-candidate) and confirm the PR head still matches what you reviewed. If it changed, restart the review with the new head. [Publish the verified commit to main](docs/contributing.md#publish) before taking the next PR.
-3. Fetch `origin/main` again, even if no PRs merged. Start new work from that tip. For work in progress, preserve local edits and rebase your unpublished commits onto that tip. Merge `origin/main` into shared branches to preserve their history.
-4. Fetch again before publishing your changes. If `main` advanced, [integrate and repeat verification](docs/contributing.md#publish) before pushing.
+1. **Stay in your slice.** Fetch `origin/main` and start new work from that tip (or rebase unpublished work onto it; merge `origin/main` into shared branches to preserve history). Do **not** review, merge, or verify unrelated open PRs on startup.
+2. **Ship PRs with `./Tools/pr-ship.sh`.** When asked to review, integrate, or ship open PRs, follow [Ship PRs](.agents/skills/ship-prs/SKILL.md) in the persistent warm checkout (`../horse-verify`, or `$HORSE_VERIFY_DIR`). Never run manual `gh pr view`/`gh pr diff` loops or serial PR-by-PR rebuilds: `triage` -> `review` -> `integrate` -> `verify` -> `publish` handles GraphQL metadata, stack ordering, in-memory conflict checks, net-delta diff deduplication, static scans, auto-discovered slice probes, and head-SHA locking in 3–5 turns.
+3. **Reuse one warm checkout.** For isolated verification or clean-base integration, reuse `../horse-verify` instead of creating fresh `/tmp/horse-*` worktrees. With non-unity UBT (`bUseUnityBuild=false`) and `ccache` (`base_dir=$HOME`), warm incremental rebuilds take ~3–5 s.
+4. **Verify in one shot.** While iterating, run `./Tools/verify.sh --slice <TestPrefix> --probe "<Feature> <Probe>" --no-perf`. Before publishing, run `./Tools/verify.sh` (skips UBT when `Source/` is unchanged, runs unit tests and overlapped multiplayer probes in parallel with `-NoAssetRegistryCacheWrite`, deduplicates `RailJumpProbe` when `perf-check.sh` runs it, and enforces the 80+ FPS floor when runtime/content/art changed). Never run serial `test-server.sh` chains or manual `sleep` polling loops. Use `--cold` only after UHT/header/module-layout changes or when an editor was open.
+5. **Keep threads lean.** Keep one narrow task per thread. Compact (`/compact`) or hand off to a fresh thread before context passes ~90k tokens, and batch related file reads, edits, and shell commands into single turns instead of burning high-context round-trips on tiny commands.
+6. **Check remote before pushing.** `./Tools/pr-ship.sh publish` enforces `HEAD == verifiedSha`, `origin/main` unchanged, and every PR head SHA unchanged before fast-forward pushing. For direct slice branches, fetch `origin/main` and repeat verification if `main` advanced before pushing.
 
 ## Daily workflow
 
@@ -36,11 +38,9 @@ Before changing gameplay code, read [Build a slice](docs/slices.md). Keep a slic
 
 ## Art direction
 
-Use **low-poly diorama** for the horse, other characters, props, and environments. Build miniature scenes with simple geometric forms, broad color areas, and soft lighting that separates overlapping shapes.
+Read [Art Direction](.agents/skills/art-direction/SKILL.md) before designing, implementing or reviewing **anything players see**, including procedural output, camera changes, animation, effects and UI. Open the relevant visual references before making choices. Compare the result in context, fix the weakest visible detail and check again.
 
-Use the existing Naqeeb model as a reference for equine proportions, rigging, and gait timing. Translate its anatomy into a few distinct planes and keep the mane, tail, and legs readable in silhouette.
-
-Review visual changes from the gameplay camera. At normal play size, the horse should stand out from the terrain, the path ahead should be clear, and players should be able to distinguish the walk, trot, and gallop.
+Keep one **low-poly diorama** world across every slice. Review world changes from the gameplay camera at normal play size. Keep the route clear and the rider’s silhouette and gait readable. For characters, creatures, rigs and wearables, also use [Character Art](.agents/skills/character-art/SKILL.md).
 
 ## Environment references
 

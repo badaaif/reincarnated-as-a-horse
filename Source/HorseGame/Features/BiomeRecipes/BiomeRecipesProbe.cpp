@@ -83,7 +83,7 @@ void UBiomeRecipesProbe::Drive(AHorseRunner& Self, float DeltaTime)
     else
     {
         // South of the field to beyond its far end, back onto the path's line, then home along it.
-        if (Leg == 0 && U > -100 && V < BiomeProbeOutside + 80)
+        if (Leg == 0 && FMath::Abs(U + 200) < 80 && FMath::Abs(V - BiomeProbeOutside) < 80)
             Leg = 1;
         if (Leg == 1 && U > Width + BiomeProbeBeyond - 50)
             Leg = 2;

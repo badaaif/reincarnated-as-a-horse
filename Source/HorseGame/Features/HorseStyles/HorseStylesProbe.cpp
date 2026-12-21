@@ -23,7 +23,19 @@ void UHorseLookProbe::Drive(AHorseRunner& Self, float DeltaTime)
         return;
     bAsked = true;
     if (auto* Look = UHorseStylesFeature::LookOf(&Self))
+    {
+        FHorseLook Draft = Wanted();
+        Draft.bClassic = false;
+        Look->Preview(Draft);
+        auto* Mesh = Self.FindComponentByClass<UNaqeebMesh>();
+        const bool bBlended = Mesh && Look->IsCoatTinted() &&
+            Mesh->GetMaterial(Mesh->GetMaterialIndex(TEXT("Copper_bay"))) ==
+            Mesh->GetMaterial(Mesh->GetMaterialIndex(TEXT("Velvet")));
+        Look->EndPreview();
+        if (!bBlended)
+            return Fail(TEXT("Diorama coat and muzzle did not share the tinted material"));
         Look->Request(Wanted());
+    }
     else
         Fail(TEXT("own horse has no look component"));
 }
