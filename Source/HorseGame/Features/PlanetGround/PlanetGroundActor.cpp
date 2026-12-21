@@ -19,7 +19,7 @@ PlanetGroundArt::FRequest PlanetGroundArt::FromCommandLine(const TCHAR* CommandL
     Request.Depth = FMath::Clamp(Request.Depth, 1, 5); // Depth 5 holds 10,242 cells; more takes too long to simulate.
     Request.Step = FMath::Clamp(Request.Step, 0, 2000);
     FString Anchor;
-    if (FParse::Value(CommandLine, TEXT("PlanetAnchor="), Anchor))
+    if (FParse::Value(CommandLine, TEXT("PlanetAnchor="), Anchor, false))
     {
         TArray<FString> Parts;
         Anchor.ParseIntoArray(Parts, TEXT(","));

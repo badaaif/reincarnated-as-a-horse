@@ -9,6 +9,9 @@
 // The three parts stand alone: the light needs no farm, the farm no backdrop.
 #include "Features/GenerationField/Field.h"
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace vista
 {
 
@@ -112,7 +115,7 @@ struct Farm
 inline Farm farm(const Place& at)
 {
     Farm out;
-    const double c = std::cos(radians(at.yaw)), s = std::sin(radians(at.yaw));
+    const double c = genfield::dm::cos(radians(at.yaw)), s = genfield::dm::sin(radians(at.yaw));
     auto put = [&](double lx, double ly, double lz, double lyaw, Kind kind) {
         out.pieces.push_back({kind, at.x + c * lx - s * ly, at.y + s * lx + c * ly, lz, at.yaw + lyaw});
     };
@@ -156,7 +159,7 @@ inline double fanDegrees(double serverSeconds, const Wind& wind = {})
 inline bool overlaps(const Footprint& a, const Footprint& b, double margin = 0)
 {
     auto corners = [](const Footprint& f, double grow, double (&out)[4][2]) {
-        const double c = std::cos(radians(f.yaw)), s = std::sin(radians(f.yaw));
+        const double c = genfield::dm::cos(radians(f.yaw)), s = genfield::dm::sin(radians(f.yaw));
         for (int i = 0; i < 4; ++i)
         {
             const double lx = (i & 1 ? 1 : -1) * (f.hx + grow), ly = (i & 2 ? 1 : -1) * (f.hy + grow);
@@ -168,8 +171,8 @@ inline bool overlaps(const Footprint& a, const Footprint& b, double margin = 0)
     for (const Footprint* f : {&a, &b})
         for (int k = 0; k < 2; ++k)
         {
-            const double ax = k ? -std::sin(radians(f->yaw)) : std::cos(radians(f->yaw));
-            const double ay = k ? std::cos(radians(f->yaw)) : std::sin(radians(f->yaw));
+            const double ax = k ? -genfield::dm::sin(radians(f->yaw)) : genfield::dm::cos(radians(f->yaw));
+            const double ay = k ? genfield::dm::cos(radians(f->yaw)) : genfield::dm::sin(radians(f->yaw));
             double lo[2] = {1e300, 1e300}, hi[2] = {-1e300, -1e300};
             for (int i = 0; i < 4; ++i)
             {
@@ -206,7 +209,7 @@ inline std::string validatePlace(const Place& at, const genfield::Field& f = {})
     const Farm group = farm(at);
     for (const Footprint& p : group.footprints)
     {
-        if (std::abs(p.x) + std::hypot(p.hx, p.hy) > kArenaHalf - 50 || std::abs(p.y) + std::hypot(p.hx, p.hy) > kArenaHalf - 50)
+        if (std::abs(p.x) + genfield::dm::hypot(p.hx, p.hy) > kArenaHalf - 50 || std::abs(p.y) + genfield::dm::hypot(p.hx, p.hy) > kArenaHalf - 50)
             return "farm reaches the arena wall";
         for (const Footprint& keep : protectedAreas(f))
             if (overlaps(p, keep, 200))
@@ -250,14 +253,14 @@ inline std::vector<Tri> backdrop(uint64_t seed = 69, double sunAzimuth = afterno
     {
         const double az = radians(-180 + 360.0 * (i + 0.5) / 22 + (r.uniform() - 0.5) * 8);
         const double dist = kPeakRadius + 2500 * r.uniform(), height = 2600 + 2400 * r.uniform(), base = 2600 + 1400 * r.uniform();
-        const double px = dist * std::cos(az), py = dist * std::sin(az);
+        const double px = dist * genfield::dm::cos(az), py = dist * genfield::dm::sin(az);
         const double peak[3] = {px, py, height};
         const double line = 0.55 + 0.25 * r.uniform();
         double foot[7][3], cap[7][3];
         for (int j = 0; j < 7; ++j)
         {
             const double b = 2 * kPi * j / 7, reach = base * (0.8 + 0.4 * r.uniform());
-            foot[j][0] = px + reach * std::cos(b), foot[j][1] = py + reach * std::sin(b), foot[j][2] = -200;
+            foot[j][0] = px + reach * genfield::dm::cos(b), foot[j][1] = py + reach * genfield::dm::sin(b), foot[j][2] = -200;
             for (int k = 0; k < 3; ++k)
                 cap[j][k] = foot[j][k] + (peak[k] - foot[j][k]) * line;
         }
@@ -283,10 +286,10 @@ inline std::vector<Tri> backdrop(uint64_t seed = 69, double sunAzimuth = afterno
             continue; // The gap for the sun.
         const double rad = kRidgeRadius + 300 * r.uniform();
         const double top = 900 + 500 * r.uniform();
-        const double b0[3] = {rad * std::cos(radians(a0)), rad * std::sin(radians(a0)), -200};
-        const double b1[3] = {rad * std::cos(radians(a1)), rad * std::sin(radians(a1)), -200};
+        const double b0[3] = {rad * genfield::dm::cos(radians(a0)), rad * genfield::dm::sin(radians(a0)), -200};
+        const double b1[3] = {rad * genfield::dm::cos(radians(a1)), rad * genfield::dm::sin(radians(a1)), -200};
         const double am = radians((a0 + a1) / 2);
-        const double tip[3] = {rad * std::cos(am), rad * std::sin(am), top};
+        const double tip[3] = {rad * genfield::dm::cos(am), rad * genfield::dm::sin(am), top};
         const double shoulder = top * 0.55;
         const double s0[3] = {b0[0], b0[1], shoulder}, s1[3] = {b1[0], b1[1], shoulder};
         const genfield::Rgb c = pine[i % 3];
@@ -298,3 +301,5 @@ inline std::vector<Tri> backdrop(uint64_t seed = 69, double sunAzimuth = afterno
 }
 
 } // namespace vista
+
+GENFIELD_EXACT_END

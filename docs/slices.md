@@ -4,16 +4,12 @@ Use this guide when adding a playable action, world object, biome or game mechan
 
 ## Start
 
-1. Choose a unique branch and checkout for the slice. Check that the baseline builds and both clients pass. For example, to start rail placement, run the following from the project root.
+1. Reuse the persistent warm verify worktree (`../horse-verify`) or branch from latest `origin/main`, then check the baseline in one command:
 
    ```sh
    git fetch origin main
-   git worktree add --no-track -b slice/place-a-rail ../horse-place-a-rail origin/main
-   cd ../horse-place-a-rail
-   ./Tools/server.sh build-cold
-   ./Tools/test-unit.sh
-   ./Tools/test-server.sh
-   ./Tools/test-server.sh RailFixture RailJumpProbe
+   cd ../horse-verify && git switch -C slice/place-a-rail origin/main
+   ./Tools/verify.sh --no-perf
    ```
 
 2. Identify the owned folders, one successful action and one rejection. Use the [handoff example](module-map.md#handoff-example) when another agent takes over.
@@ -36,6 +32,7 @@ Each slice owns one folder per kind of file, named after the slice in PascalCase
 | Clear a rail | `Source/HorseGame/Features/RailScoring/` | `Content/Features/RailScoring/` | `RailScoring` |
 | Find the jump | `Source/HorseGame/Features/FindTheJump/` | `Content/Features/FindTheJump/` | `FindTheJump` |
 | Spin jump | `Source/HorseGame/Features/SpinJump/` | none | `SpinJump` |
+| Date grove | `Source/HorseGame/Features/DateGrove/` | none | `DateGrove` |
 
 The foundation owns shared runtime files including `Pasture.h`, `Pasture.cpp`, `Foundation/`, `Features/RailFixture/`, `Config/`, the `.uproject`, `HorseGame.Build.cs` and `Tools/*.sh`. Coordinate shared changes with the integrator and land them separately. Give each shared map or Blueprint one editor at a time. Use a private test level while a dependency is pending.
 
@@ -48,6 +45,7 @@ Check existing bindings before choosing an input. Coordinate new shared bindings
 | C | Ride Naqeeb (camera) |
 | H, J, K, L | Horse styles (wardrobe slots) |
 | E, Q, R | Place a rail (place, remove, rotate) |
+| T | Date grove (eat a date) |
 
 ## Attach to the game
 
