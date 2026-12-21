@@ -20,6 +20,11 @@ HORSEGAME_API void ToSection(const genfield::Surface& Surface, TArray<FVector>& 
 
 // -FieldSeed=73 -FieldPreset=Hill|Flat -FieldPatches=2x1, read by the server.
 HORSEGAME_API genfield::Field FromCommandLine(const TCHAR* CommandLine);
+
+// Every Layout value except the patch counts, in a fixed order, so a caller's own layout replicates.
+// An empty array stands for the default layout.
+HORSEGAME_API TArray<double> PackLayout(const genfield::Layout& Layout);
+HORSEGAME_API bool UnpackLayout(const TArray<double>& Values, genfield::Layout& Layout);
 } // namespace GenerationFieldMesh
 
 // The seeded test field: two adjoining 10 × 10 m patches 10 m ahead of the arena starts, with a low
@@ -38,7 +43,8 @@ public:
     // The field in this world, or null. Other layers read it here instead of editing a map.
     static AGenerationField* Find(const UWorld* World);
 
-    // Server only, before BeginPlay.
+    // Server only, before BeginPlay. The seed, preset, patch counts and any non-default layout
+    // replicate, so a caller such as MeadowReview can place its own field.
     void Configure(const genfield::Field& Definition);
 
     bool IsBuilt() const { return bBuilt; }
@@ -60,6 +66,10 @@ private:
 
     UPROPERTY(ReplicatedUsing = OnRep_Definition)
     FIntPoint Patches = FIntPoint(2, 1);
+
+    // GenerationFieldMesh::PackLayout of a caller's layout, or empty for the default.
+    UPROPERTY(ReplicatedUsing = OnRep_Definition)
+    TArray<double> Layout;
 
     UPROPERTY()
     TObjectPtr<UProceduralMeshComponent> Ground;

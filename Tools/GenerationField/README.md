@@ -26,7 +26,7 @@ The shared ground for world generation (P0 session 01, [#63](https://github.com/
 - **Version.** `kVersion` is mixed into every random stream. Bump it with any formula change.
 - **Determinism.** Peers build from the replicated seed, so identical builds on one platform match exactly. The checksum compares identical binaries. A different compiler or CPU may round `pow` or `hypot` differently in the last bit and nudge a facet's colour band, while collision stays within a hair.
 
-The defaults keep the fixture clear of the fixed rail at the origin, so `RailFixture` can run alongside. Change any dimension in `genfield::Layout`. The server reads `-FieldSeed=73`, `-FieldPreset=Hill|Flat` and `-FieldPatches=2x1`, and replicates them. Every peer builds the same ground locally.
+The defaults keep the fixture clear of the fixed rail at the origin, so `RailFixture` can run alongside. Change any dimension in `genfield::Layout`. The server reads `-FieldSeed=73`, `-FieldPreset=Hill|Flat` and `-FieldPatches=2x1`, and replicates them. Every peer builds the same ground locally. A caller that spawns the field itself can pass its own `genfield::Layout` to `AGenerationField::Configure`; any layout other than the default replicates once with the seed, as [MeadowReview](../MeadowReview/README.md) does.
 
 ## Sample the field
 
