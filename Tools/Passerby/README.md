@@ -50,11 +50,10 @@ The offline tests need only a C++20 compiler. They play whole encounters at ever
 ./Tools/Passerby/build.sh
 ```
 
-With Unreal, run the unit tests and the two-player probe after the usual cold build.
+With Unreal, build once and run the unit tests and the two-player probe.
 
 ```sh
-./Tools/test-unit.sh HorseGame.Passerby
-./Tools/test-server.sh Passerby PasserbyProbe
+./Tools/verify.sh --cold --slice HorseGame.Passerby --probe "Passerby PasserbyProbe"
 ```
 
 In the probe, one rider trots past, kicks without slowing down, waits by the landing and gets a pat. The other then rides past the polite tourist and must get a bow and give no kick. Each client also checks how high it saw the other horse's hoof and the tourist go.

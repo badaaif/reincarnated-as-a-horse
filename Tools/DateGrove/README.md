@@ -43,11 +43,10 @@ The offline tests need only a C++20 compiler. They run the rules and pose the re
 ./Tools/DateGrove/build.sh
 ```
 
-With Unreal, run the unit tests and the two-player probe after the usual cold build.
+With Unreal, build once and run the unit tests and the two-player probe.
 
 ```sh
-./Tools/test-unit.sh HorseGame.DateGrove
-./Tools/test-server.sh DateGrove DateGroveProbe
+./Tools/verify.sh --cold --slice HorseGame.DateGrove --probe "DateGrove DateGroveProbe"
 ```
 
 In the probe, both riders ask for a date from the start and are refused by the client and the server. They ride to the tray, eat, are refused a second date, dance and ride off. Each client also checks that the other horse's hips sway while its hoof stays put.
