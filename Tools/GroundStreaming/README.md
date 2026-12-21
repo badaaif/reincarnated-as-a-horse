@@ -1,0 +1,102 @@
+# Ground streaming
+
+A bounded streaming experiment for P0 session 09 ([#72](https://github.com/fbal98/reincarnated-as-a-horse/issues/72)). Riders can ride beyond the first tiles, split up, turn back and find the same hill and boulders, without the whole course being loaded. The course is short on purpose. Full planetary travel and the valley route belong to [#27](https://github.com/fbal98/reincarnated-as-a-horse/issues/27) and [#33](https://github.com/fbal98/reincarnated-as-a-horse/issues/33).
+
+> **Unverified in the engine.** This was written on a machine without Unreal. The offline tests below pass. The adapter, its probe, the automation tests, the session script and the 80 FPS check have not run, and no real streaming stall has been measured.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| [`GroundStreaming.h`](../../Source/HorseGame/Features/GroundStreaming/GroundStreaming.h) | The engine-independent streamer: tile sets, jobs, stale results, footing, detail, edits and the apply budget. Plain C++20 on top of `Field.h`. |
+| [`Course.h`](../../Source/HorseGame/Features/GroundStreaming/Course.h) | The course field, the server and client settings and the test edit. The game and the simulator use the same file. |
+| [`GroundStreamingActor.cpp`](../../Source/HorseGame/Features/GroundStreaming/GroundStreamingActor.cpp) | The Unreal adapter: the `GroundStreaming` feature, background builds, pooled tile components and blockers. |
+| [`GroundStreamingProbe.cpp`](../../Source/HorseGame/Features/GroundStreaming/GroundStreamingProbe.cpp) | Two riders ride the course out and back on a real server. |
+| [`GroundStreamingTests.cpp`](../../Source/HorseGame/Features/GroundStreaming/GroundStreamingTests.cpp) | Engine automation tests through the shipped module. |
+| `Scenario.h`, `tests.cpp`, `main.cpp` | The deterministic course simulation, its tests and a command-line runner. |
+| `test-session.sh` | The networked session: slow load, test edit, late joiner, solids compared across four processes. |
+
+## How it works
+
+- **Tiles.** A tile is one generation-field patch, built with `genfield::build`. Neighbours share their edge bit for bit, in any build order. The tile size is `Layout::patchSize` (10 m on the course).
+- **Sets.** Every update marks tiles as required (within `radius` of a rider's tile, or on its line of travel for `lookahead` seconds), retainable (within `radius + margin`) or neither. It returns the tiles requested, retained and retired.
+- **Jobs.** Each tile has at most one job. Jobs start nearest first, with at most `maxJobs` running or waiting to apply. A tile that leaves the retain ring loses its job. A queued job is dropped and a running one is cancelled through a shared flag. Its result is refused.
+- **Stale results.** Every job carries a generation token (seed, version, epoch) and the tile's edit revision. A result from an older generation or revision is refused and the tile builds again.
+- **Footing.** Collision is replaced only when the new build is applied, in the same frame. A reseed or an edit therefore never removes the ground under a rider. Required tiles are never evicted. `blockers()` lists missing tiles next to riders, and the adapter fills each with an invisible box until its ground arrives, so a horse stops at the edge rather than falling.
+- **Server and clients.** The server builds collision around every rider and no meshes. A client builds collision around every rider too, plus meshes at its own detail level (`-GroundDetail=0..2`). Collision is always the full lattice, so every peer has the same solids.
+- **Detail without cracks.** Level 1 and level 2 meshes use 1 m and 2 m squares inside the tile. Every square on the tile's edge keeps all the 50 cm lattice points along that edge and fans from its centre. The edge is the same polyline at every level and matches the collision. The tests compare every edge segment.
+- **Edits.** `EditRecord` stores removed prop ids per tile. A job takes a copy, so a removed boulder is never part of a build, even after eviction and return. The server replicates the list, so a late joiner receives it. Edits are in memory only. Persistent saves belong with the [planet journal](../Planet/README.md) and [#31](https://github.com/fbal98/reincarnated-as-a-horse/issues/31).
+- **Budget.** `apply()` returns at most `applyPerTick` finished tiles. If a required tile arrives while the limit is full, a spare tile is retired first.
+
+## The course
+
+The course is a strip of 10 × 3 tiles along the arena's south side: X −5000 to 5000, Y −5000 to −2000. It keeps clear of the starts, the rail and the generation-field fixture. A pale path runs along it at about Y −3500. A low hill stands beside the path at (2500, −2650), and each tile has about four boulders. The test edit removes the boulder in tile (3, 2) nearest the riders' line onto the course.
+
+On the route, both riders leave the starts. Rider 1 gallops east and rider 2 west. They meet in the middle, each rides to the end the other visited (evicted by then), and both return home. The simulator repeats this for `--cycles`. The default run includes a forced slow load from tick 120 to 480 (40 ticks per build instead of 3) and a late joiner at the first meeting.
+
+## Chosen budget
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `radius` / `margin` | 1 / 1 tile | A rider always stands with built ground 10 m ahead. The margin stops churn when riding along an edge. |
+| `lookahead` | 1.5 s | At a gallop (772 cm/s) this requires the tile after the next one before the rider enters the next. |
+| `maxResident` | 26 tiles | Two separated riders need at most 22. The course has 30, so eviction runs every lap. |
+| `maxJobs` | 4 | Running plus finished-but-unapplied. Bounds memory to 4 tile builds in flight. |
+| `applyPerTick` | 1 per frame | One collision cook (800 triangles) and one mesh per frame. **The real cost of a cook is unmeasured.** |
+
+Offline, one tile build takes about 0.5 ms for collision plus a full-detail mesh, measured with g++ -O2 on this PC. Level 1 has 312 triangles and level 2 has 142, against 800 at full detail.
+
+## Commands
+
+```bash
+Tools/GroundStreaming/build.sh                     # offline tests, plus two processes agreeing on the course digest
+build/ground-streaming                             # one line per simulated second, then a summary
+build/ground-streaming --slow 120 --cycles 4       # a harsher forced delay, more eviction cycles
+build/ground-streaming --reseed 300                # a seed change in the middle of the slow load
+build/ground-streaming edge                        # triangle counts per detail level
+
+./Tools/test-server.sh GroundStreaming GroundStreamingProbe   # two riders, out and back
+Tools/GroundStreaming/test-session.sh                          # slow load, test edit, late joiner, solids compared
+```
+
+Server and client flags: `-GroundSeed=73` (server), `-GroundDetail=0..2`, `-GroundApplyPerFrame=1`, `-GroundSlowLoad=0.4` (seconds added to each build), `-GroundTestEdit` (server) and `-GroundReseedAfter=30` (server).
+
+Default `build/ground-streaming` summary:
+
+```
+2115 ticks (70.5 s), held 207 ticks (6.9 s) at the edge of missing ground
+server: max resident 26, evicted 98; all peers: max running+ready 4, max applied per tick 1, most tiles tracked 27
+cancelled 0, refused cancelled 0, refused stale 0, stale applied 0, over budget 0
+solids compared 420 (late joiner 93); edit 598bc2a1d812ad8c removed 1, tile evicted 2 times and rebuilt 2 times without it
+server evictions per cycle: 48 50
+```
+
+The riders are held only during the forced slow load. At the normal delay nobody is held. With every build taking 150 ticks (5 s), riders are held for most of the route but are never without ground.
+
+## Use it from another feature
+
+```cpp
+#include "Features/GroundStreaming/GroundStreaming.h"
+
+streaming::Config Config;          // or streamcourse::config(bIsServer, DetailBias)
+Config.bounded = true;
+Config.bounds = {0, 0, 10, 3};
+streaming::Streamer Stream(Config, MyField); // any genfield::Field, including one with a PlanetGround source
+
+// Every frame, on the game thread:
+const streaming::Update Changes = Stream.update(Riders, LocalRiderId);
+for (streaming::TileKey Key : Changes.retired) { /* remove the tile's components */ }
+for (streaming::Job& Job : Stream.dispatch()) { /* run streaming::build(Job) on a worker, then Stream.complete(Result) */ }
+for (const streaming::Apply& A : Stream.apply()) { /* A.retire, or swap A.build's collision and mesh in now */ }
+for (streaming::TileKey Key : Stream.blockers(Riders)) { /* keep a solid volume over this missing tile */ }
+```
+
+The [adapter](../../Source/HorseGame/Features/GroundStreaming/GroundStreamingActor.cpp) is the full example.
+
+## Checks still open
+
+- **Not yet run:** the cold engine build, the automation tests, `test-server.sh GroundStreaming GroundStreamingProbe` and `test-session.sh`.
+- **Not yet measured:** the rendered 80 FPS check with real streaming stalls. Record the worst 80-frame window, p99 and the longest frame. A synchronous collision cook in `Place` is the likely spike, so lower `-GroundApplyPerFrame` or move to async cooking with a handover if it fails.
+- **Blockers:** they are invisible boxes that ignore the camera. A horse held at one simply stops. A visible cue, such as mist or a fence, is a later polish.
+- **Boulders:** they use the engine cube as a placeholder, not low-poly art.
+- **Forced slow load:** it sleeps on a task-pool worker. That is fine for the test, but should not be used outside it.

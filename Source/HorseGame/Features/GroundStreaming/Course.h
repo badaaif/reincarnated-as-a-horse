@@ -1,0 +1,67 @@
+#pragma once
+// The streaming course: the field, settings and test edit that the Unreal adapter, its probe and
+// Tools/GroundStreaming all use, so the offline simulation rides the same ground as the game.
+//
+// Course  A strip of 10 × 3 tiles along the arena's south side: world X -5000..5000 and
+//         Y -5000..-2000. It stays clear of the starts (X -1800, Y ±1575), the rail at the origin
+//         and the generation-field fixture (Y 100..1100). A pale path runs along it at about
+//         Y -3500, a low hill stands beside the path at (2500, -2650) and a keep-out circle at
+//         (-2000, -4300). Its outer 1.5 m fades to the arena floor, and outside it the floor is
+//         the ground, so the streamer only streams inside the strip.
+#include "Features/GroundStreaming/GroundStreaming.h"
+
+namespace streamcourse
+{
+
+inline constexpr double kGallop = 772; // AHorseRunner gallop speed, cm/s.
+inline constexpr double kStartX = -1800;
+
+inline genfield::Field field(uint64_t seed = 73)
+{
+    genfield::Field f;
+    f.seed = seed;
+    genfield::Layout& l = f.layout;
+    l.originX = -5000, l.originY = -5000;
+    l.patchesX = 10, l.patchesY = 3;
+    l.pathY = 1500, l.pathBend = 120;
+    l.hillX = 7500, l.hillY = 2350, l.hillRadius = 420, l.hillHeight = 105;
+    l.keepOutX = 3000, l.keepOutY = 700;
+    return f;
+}
+
+// server: collision for every rider and no meshes. A client also builds meshes, at its own detail.
+inline streaming::Config config(bool server, int detailBias = 0)
+{
+    streaming::Config c;
+    c.visuals = !server;
+    c.detailBias = detailBias;
+    c.bounded = true;
+    c.bounds = {0, 0, 10, 3};
+    return c;
+}
+
+// World Y of the path's centre at world X.
+inline double pathY(const genfield::Field& f, double x)
+{
+    return f.layout.originY + genfield::detail::pathCentre(f.layout, x - f.layout.originX);
+}
+
+// The boulder the test edit removes: in the tile where riders first ride onto the course, the one
+// nearest their line of travel. Id 0 if the tile has none.
+struct TestEdit
+{
+    streaming::TileKey tile{3, 2};
+    uint64_t id = 0;
+};
+
+inline TestEdit testEdit(const genfield::Field& f)
+{
+    TestEdit e;
+    double best = 1e300;
+    for (const streaming::Boulder& b : streaming::boulders(f, e.tile))
+        if (const double d = std::abs(b.x - kStartX); d < best)
+            best = d, e.id = b.id;
+    return e;
+}
+
+} // namespace streamcourse
