@@ -33,9 +33,10 @@ To build a gameplay slice in parallel with friends, see [Build a slice](docs/sli
 
 One friend hosts a ride and gets a six-character code. Friends type the code and ride along. Epic Online Services (EOS) connects players directly where it can and through Epic's relay otherwise, so nobody forwards a port. Joining by IP keeps working.
 
-- **Set up once.** Copy `.env.eos.example` to `.env.eos` and fill in the product's IDs and its Peer2Peer client from the Epic Developer Portal. Git ignores `.env.eos`. Keep the values out of chat and commits. `./Tools/server.sh join` and `host` pass them to the game, and other launchers can `source Tools/eos-env.sh`.
-- **Menus.** The Host and Join-by-code menus come from the TrailMenu slice. The `OnlinePlay` slice is the EOS backend behind them: an anonymous device-ID sign-in (no Epic account), a lobby found by its code, and travel to the host over EOS P2P. It reports short statuses such as `SIGNING IN…`, `FINDING RIDE…` and `CONNECTING…`, or a reason such as `NO RIDE WITH THAT CODE` or `ONLINE PLAY NOT SET UP`.
-- **Without `.env.eos`** online play reports `ONLINE PLAY NOT SET UP` and IP play is unchanged. `./Tools/server.sh host` starts a rendered listen server that friends join by IP.
+- **Set up once.** Save the six settings from the project owner in `.env.eos` at the repository root. See [the example](.env.eos.example). The menu, host and join scripts load them into a private, ignored Unreal profile. Keep both files out of Git. Remove `.env.eos` and `Config/Custom/HorseEOS/` to remove the local settings.
+- **Host a ride.** Run `./Tools/TrailMenu/play.sh`, choose OPEN A FIELD, set the name and size, then choose OPEN THE GATE. Press I to see or copy the code.
+- **Join a ride.** Choose JOIN FRIENDS and enter the six characters. The game signs in with a device ID. The host must stay in the game.
+- **Play by IP.** With missing or incomplete settings the menu can still host and join by IP. `./Tools/server.sh host` also starts a listen server for IP connections.
 
 Run `./Tools/test-unit.sh HorseGame.OnlinePlay` for codes, host options, travel addresses and messages, and `./Tools/test-server.sh --listen OnlinePlay ListenHostProbe` to check that a listen host and a client see each other gallop and jump. The probe runs over IP. A signed-in EOS ride needs two machines and is a manual check.
 

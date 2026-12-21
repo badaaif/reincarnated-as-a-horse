@@ -2,6 +2,7 @@
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Pasture.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 
 void UListenHostProbe::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction *ThisTickFunction)
 {
@@ -10,8 +11,23 @@ void UListenHostProbe::TickComponent(float DeltaTime, ELevelTick TickType, FActo
     auto *Horse = Cast<AHorseRunner>(GetOwner());
     const auto *State = GetWorld()->GetGameState();
     const ENetMode Mode = GetNetMode();
-    if (!Horse || (Mode != NM_Client && Mode != NM_ListenServer) || !State || State->PlayerArray.Num() < 2)
+    // Wait for the entire test herd. A late guest cannot observe a jump
+    // that the host already finished while only two riders were connected.
+    static const int32 Expected = [] {
+        int32 Count = 2;
+        FParse::Value(FCommandLine::Get(), TEXT("ListenRiders="), Count);
+        return FMath::Clamp(Count, 2, 4);
+    }();
+    if (!Horse || (Mode != NM_Client && Mode != NM_ListenServer) || !State)
         return;
+    if (State->PlayerArray.Num() < Expected)
+    {
+        if (Elapsed > 0 && Horse->IsLocallyControlled())
+            Fail(TEXT("a rider disconnected during the test"));
+        return;
+    }
+    if (Elapsed == 0 && Horse->IsLocallyControlled())
+        UE_LOG(LogTemp, Display, TEXT("ListenHostProbe starting with %d riders"), State->PlayerArray.Num());
     if (Horse->IsLocallyControlled())
         Drive(*Horse, DeltaTime);
     else
@@ -22,7 +38,13 @@ void UListenHostProbe::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 void UListenHostProbe::Drive(AHorseRunner &Self, float DeltaTime)
 {
     if (Elapsed == 0)
+    {
         Self.RequestGait(EHorseGait::Gallop);
+#if CSV_PROFILER
+        if (GetNetMode() == NM_ListenServer && FParse::Param(FCommandLine::Get(), TEXT("ListenHostCSV")))
+            FCsvProfiler::Get()->BeginCapture(6000);
+#endif
+    }
     if (Elapsed < 4)
         Self.AddMovementInput(FVector::ForwardVector);
     if (Elapsed > 2 && Elapsed < 2.2)

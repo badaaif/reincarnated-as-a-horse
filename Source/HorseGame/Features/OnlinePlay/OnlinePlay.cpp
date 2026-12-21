@@ -1,6 +1,8 @@
 #include "Features/OnlinePlay/OnlinePlay.h"
 #include "Features/TrailMenu/FieldRides.h"
 #include "Engine/Engine.h"
+#include "Engine/NetDriver.h"
+#include "TimerManager.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -21,6 +23,7 @@
 #include EOS_PLATFORM_BASE_FILE_NAME
 #endif
 #include "eos_connect.h"
+#include "eos_p2p.h"
 #include "eos_sdk.h"
 #include "EOSSharedTypes.h"
 #endif
@@ -298,9 +301,9 @@ void UOnlinePlaySubsystem::SignIn(TFunction<void()> Then)
     const uint32 Attempt = Attempts;
     // EOS Connect logs in with a device ID: no Epic account and no browser.
     CreateDeviceId(
-        [this, Attempt, Auth, User, Then = MoveTemp(Then)](bool bOk) mutable
+        [this, WeakThis = TWeakObjectPtr<UOnlinePlaySubsystem>(this), Attempt, Auth, User, Then = MoveTemp(Then)](bool bOk) mutable
         {
-            if (!Current(Attempt))
+            if (!WeakThis.IsValid() || !Current(Attempt))
                 return;
             if (!bOk)
                 return Fail(EFailure::SignIn);
@@ -383,7 +386,7 @@ void UOnlinePlaySubsystem::OpenRide()
     FCreateLobby::Params Params;
     Params.LocalAccountId = Account;
     Params.LocalName = LobbyName;
-    Params.SchemaId = TEXT("LobbyBase");
+    Params.SchemaId = TEXT("HorseRide");
     Params.MaxMembers = LobbySize(HostOptions);
     Params.JoinPolicy = ELobbyJoinPolicy::PublicAdvertised;
     Params.Attributes.Add(CodeAttribute, RideCode);
@@ -414,7 +417,10 @@ void UOnlinePlaySubsystem::OpenRide()
                         Watch(Created->LobbyId, Created->Members.Num());
                         State = EStatus::Hosting;
                         bTravelling = true;
-                        UE_LOG(LogOnlinePlay, Display, TEXT("Hosting ride %s"), *RideCode);
+#if !UE_BUILD_SHIPPING
+                        if (FParse::Param(FCommandLine::Get(), TEXT("LogTestRideCode")))
+                            UE_LOG(LogOnlinePlay, Display, TEXT("Hosting ride %s"), *RideCode);
+#endif
                         // The host keeps riding the same place, now as a listen server over EOS P2P.
                         UGameplayStatics::OpenLevel(GetGameInstance(), FName(HostMap), true,
                                                     ListenOptions(HostOptions));
@@ -437,6 +443,7 @@ void UOnlinePlaySubsystem::FindRide()
     FFindLobbies::Params Params;
     Params.LocalAccountId = Account;
     Params.MaxResults = 4;
+    Params.Filters.Add({BucketAttribute, ESchemaAttributeComparisonOp::Equals, FString(Bucket)});
     Params.Filters.Add({CodeAttribute, ESchemaAttributeComparisonOp::Equals, RideCode});
     const uint32 Attempt = Attempts;
     Services->GetLobbiesInterface()
@@ -453,7 +460,7 @@ void UOnlinePlaySubsystem::FindRide()
                             const FSchemaVariant *Host = Found->Attributes.Find(HostAttribute);
                             if (!Host || !IsHostAddress(Host->GetString()))
                                 continue;
-                            if (Found->Members.Num() >= MaxRiders)
+                            if (Found->MaxMembers > 0 && Found->Members.Num() >= Found->MaxMembers)
                                 return Fail(EFailure::RideFull);
                             return EnterRide(Found->LobbyId);
                         }
@@ -500,7 +507,7 @@ void UOnlinePlaySubsystem::TravelToHost(const FString &HostAddress)
         return Fail(EFailure::JoinFailed);
     State = EStatus::Connecting;
     bTravelling = true;
-    UE_LOG(LogOnlinePlay, Display, TEXT("Joining ride %s at %s"), *RideCode, *Url);
+    UE_LOG(LogOnlinePlay, Display, TEXT("Joining ride via EOS"));
     Player->ClientTravel(Url, TRAVEL_Absolute);
 }
 
@@ -564,6 +571,52 @@ void UOnlinePlaySubsystem::WorldReady(UWorld &World)
     if (World.WorldType != EWorldType::Game || World.GetNetMode() == NM_DedicatedServer)
         return;
     const ENetMode Mode = World.GetNetMode();
+#if !UE_BUILD_SHIPPING
+    // Exercise the same registered functions as the Trail Menu, including login
+    // and the transition from the standalone world to the networked world.
+    FString Check;
+    if (FParse::Value(FCommandLine::Get(), TEXT("OnlinePlayCheck="), Check))
+    {
+        if (Mode == NM_Standalone && State == EStatus::Idle)
+        {
+            FTimerHandle Start;
+            World.GetTimerManager().SetTimer(Start, FTimerDelegate::CreateWeakLambda(this, [Check] {
+                auto &Rides = FFieldRides::Get();
+                if (!Rides.Online())
+                {
+                    UE_LOG(LogOnlinePlay, Error, TEXT("OnlinePlayCheck unavailable"));
+                }
+                else if (Check.Equals(TEXT("host"), ESearchCase::IgnoreCase))
+                    Rides.Host(TEXT("MaxPlayers=4?FieldName=RideTest"));
+                else
+                    Rides.Join(Check);
+            }), 1.f, false);
+        }
+        else if (Mode == NM_ListenServer || Mode == NM_Client)
+        {
+            auto *Driver = World.GetNetDriver();
+            auto *Sockets = Driver ? Driver->GetSocketSubsystem() : nullptr;
+#if WITH_EOS_SDK
+            if (IEOSSDKManager *SDK = IEOSSDKManager::Get())
+            {
+                const auto Platforms = SDK->GetActivePlatforms();
+                EOS_HP2P P2P = Platforms.Num() ? EOS_Platform_GetP2PInterface(*Platforms[0]) : nullptr;
+                EOS_P2P_GetRelayControlOptions Options = {};
+                Options.ApiVersion = EOS_P2P_GETRELAYCONTROL_API_LATEST;
+                EOS_ERelayControl Relay = EOS_ERelayControl::EOS_RC_AllowRelays;
+                if (P2P && EOS_P2P_GetRelayControl(P2P, &Options, &Relay) == EOS_EResult::EOS_Success)
+                {
+                    UE_LOG(LogOnlinePlay, Display, TEXT("OnlinePlayCheck forced relay: %s"),
+                           Relay == EOS_ERelayControl::EOS_RC_ForceRelays ? TEXT("yes") : TEXT("no"));
+                }
+            }
+#endif
+            UE_LOG(LogOnlinePlay, Display, TEXT("OnlinePlayCheck role=%s driver=%s sockets=%s"),
+                   Mode == NM_ListenServer ? TEXT("host") : TEXT("guest"), *GetNameSafe(Driver),
+                   Sockets ? Sockets->GetSocketAPIName() : TEXT("none"));
+        }
+    }
+#endif
     if (State == EStatus::Hosting && bTravelling)
     {
         bTravelling = false;
