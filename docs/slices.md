@@ -33,6 +33,7 @@ Each slice owns one folder per kind of file, named after the slice in PascalCase
 | Find the jump | `Source/HorseGame/Features/FindTheJump/` | `Content/Features/FindTheJump/` | `FindTheJump` |
 | Spin jump | `Source/HorseGame/Features/SpinJump/` | none | `SpinJump` |
 | Date grove | `Source/HorseGame/Features/DateGrove/` | none | `DateGrove` |
+| Passerby | `Source/HorseGame/Features/Passerby/` | none | `Passerby` |
 | Online play | `Source/HorseGame/Features/OnlinePlay/` | none | `OnlinePlay` |
 
 The foundation owns shared runtime files including `Pasture.h`, `Pasture.cpp`, `Foundation/`, `Features/RailFixture/`, `Config/`, the `.uproject`, `HorseGame.Build.cs` and `Tools/*.sh`. Coordinate shared changes with the integrator and land them separately. Give each shared map or Blueprint one editor at a time. Use a private test level while a dependency is pending.
@@ -47,6 +48,7 @@ Check existing bindings before choosing an input. Coordinate new shared bindings
 | H, J, K, L | Horse styles (wardrobe slots) |
 | E, Q, R | Place a rail (place, remove, rotate) |
 | T | Date grove (eat a date) |
+| Esc, Tab, I | Trail menu (menu, herd, invite) |
 
 ## Attach to the game
 
@@ -71,6 +73,11 @@ public:
 - **Arena-wide setup** goes in `OnWorldBeginPlay`. Spawn replicated actors there when `World.GetNetMode() != NM_Client`, as [RailFixture.cpp](../Source/HorseGame/Features/RailFixture/RailFixture.cpp) does.
 - **Per-horse behaviour** goes in a component added from `HorseReady`. Use `AddReplicatedComponent` for anything with Server RPCs or replicated state. Add a plain component with `NewObject` and `RegisterComponent` for client-only visuals.
 - **Movement and gait** are read-only for slices: `Horse.Gait`, `Horse.GetVelocity()`, `Horse.GetCharacterMovement()->IsFalling()` and `AHorseRunner::GaitSpeed`. Ride Naqeeb may hide `Horse.GetPlaceholder()` and tune `Horse.GetBoom()`. Spin jump may launch its own horse upward once per jump, on the rider and the server together.
+
+### Share poses and shapes
+
+- **Move Naqeeb's bones.** Call `UNaqeebMesh::SetTurns` with your slice's name every frame, and an empty pose when you finish. Each slice's turns add to the gait without clearing another's. Set `still` to hold a bone away from the gait.
+- **Build low-poly shapes.** [LowPoly.h](../Source/HorseGame/Foundation/LowPoly.h) is plain C++, so poses and triangles can be tested without Unreal. `LowPolyMesh::AddSection` uploads the triangles.
 
 ## Use the rail fixture
 

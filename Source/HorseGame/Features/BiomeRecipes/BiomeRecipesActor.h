@@ -19,6 +19,10 @@ namespace BiomeRecipesArt
 // 0 AlpineMeadow, 1 PineForest, 2 DryGrassland. NoPreset marks "no blend".
 inline constexpr uint8 NoPreset = 255;
 HORSEGAME_API biome::Preset PresetByIndex(uint8 Index);
+// Another slice's own preset at Index 3-254, such as PineCorridor's. Every peer must register the
+// same presets before the biome plans: do it from the slice's feature Initialize. An unregistered
+// index falls back to AlpineMeadow, as an unknown name does.
+HORSEGAME_API void RegisterPreset(uint8 Index, const biome::Preset& Preset);
 HORSEGAME_API uint8 PresetIndex(const FString& Name);
 // The asset a batch draws with: the owning slice's mesh path for that kind and variant.
 HORSEGAME_API FString MeshPath(const biome::Batch& Batch);

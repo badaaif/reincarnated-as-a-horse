@@ -1,96 +1,144 @@
 #include "Features/TrailMenu/TrailMenu.h"
 #include "Camera/CameraActor.h"
-#include "Features/RideNaqeeb/RidingFeel.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
-#include "Misc/AutomationTest.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "Engine/PendingNetGame.h"
 #include "Engine/World.h"
+#include "Features/HorseStyles/HorseLookComponent.h"
 #include "Features/HorseStyles/HorseStyles.h"
 #include "Features/HorseStyles/RebirthOffice.h"
+#include "Features/RideNaqeeb/RidingFeel.h"
+#include "Features/TrailMenu/FieldRides.h"
 #include "Fonts/CompositeFont.h"
+#include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
-#include "GameFramework/GameUserSettings.h"
 #include "HAL/PlatformApplicationMisc.h"
+#include "IPAddress.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Rendering/DrawElements.h"
+#include "SocketSubsystem.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
 #include "Widgets/SLeafWidget.h"
 
 namespace TrailMenu
 {
-enum class EPage
-{
-    Title,
-    Session,
-    Join,
-    Friends,
-    Settings,
-    Controls
-};
 const FLinearColor Lime(.63f, 1.f, .003f);
-constexpr float Start = 314, Step = 88, Width = 425;
-const TCHAR *Map = TEXT("/Game/Features/PineValley/PineTrail");
+const FLinearColor Dim(1, 1, 1, .62f);
+const FLinearColor Panel(0, .006f, .005f, .78f);
+constexpr double NoticeLife = 4.2, ChipLife = 12, JoinTimeout = 20;
 
-bool ValidAddress(const FString &Address)
+FExit& LastExit()
 {
-    FString Host = Address, Port;
-    if (Address.Contains(TEXT(":")))
+    static FExit Exit;
+    return Exit;
+}
+
+// The join in progress, kept across the reload a failed join causes.
+struct FAttempt
+{
+    bool bActive = false;
+    bool bHosting = false;
+    FString Target;
+    EFailure Failure = EFailure::None;
+    FString Status;
+    double When = 0;
+};
+FAttempt& Attempt()
+{
+    static FAttempt A;
+    return A;
+}
+
+// The code or address this rider last rode to, for invites and RIDE BACK.
+FString& Joined()
+{
+    static FString Target;
+    return Target;
+}
+
+bool Flag(const TCHAR* Name)
+{
+#if UE_BUILD_SHIPPING
+    return false;
+#else
+    return FParse::Param(FCommandLine::Get(), Name);
+#endif
+}
+
+// Review only: draw the guest's versions of the field pages on the host.
+bool bReviewGuest = false;
+
+const TCHAR* Quip(int32 Row, int32 Horses, bool bOnline, bool bRegistered)
+{
+    switch (Row)
     {
-        Address.Split(TEXT(":"), &Host, &Port);
-        if (Port.IsEmpty() || Port.Len() > 5 || !Port.IsNumeric() || FCString::Atoi(*Port) < 1 ||
-            FCString::Atoi(*Port) > 65535)
-            return false;
+    case 0:
+        return TEXT("PINE VALLEY. PINES, A LAKE AND ROOM TO GALLOP.");
+    case 1:
+        return TEXT("NAME IT SOMETHING FRIENDS CAN SHOUT ACROSS A VALLEY.");
+    case 2:
+        return Horses <= 2   ? TEXT("TWO HORSES. COSY. SOME WOULD SAY CRAMPED.")
+               : Horses == 3 ? TEXT("THREE HORSES. ONE ALWAYS WANDERS OFF.")
+                             : TEXT("FOUR HORSES IS A HERD. FIVE IS A FIRE HAZARD.");
+    case 3:
+        return bOnline       ? TEXT("A CODE APPEARS WHEN THE GATE OPENS. GIVE IT TO FRIENDS, NOT GOATS.")
+               : bRegistered ? TEXT("NO CODES UNTIL .ENV.EOS IS ADDED. SEE THE README. FRIENDS USE YOUR ADDRESS.")
+                             : TEXT("NO ONLINE PLAY HERE. FRIENDS RIDE IN BY ADDRESS.");
+    default:
+        return TEXT("THE FORM WILL WAIT. FORMS ARE PATIENT.");
     }
-    for (TCHAR C : Host)
-        if (!FChar::IsDigit(C) && C != '.')
-            return false;
-    TArray<FString> Parts;
-    Host.ParseIntoArray(Parts, TEXT("."), false);
-    if (Parts.Num() != 4)
-        return false;
-    for (const auto &Part : Parts)
-        if (Part.IsEmpty() || Part.Len() > 3 || FCString::Atoi(*Part) > 255)
-            return false;
-    for (TCHAR C : Port)
-        if (!FChar::IsDigit(C))
-            return false;
-    return true;
 }
 } // namespace TrailMenu
 
 class STrailMenu final : public SLeafWidget
 {
     using EPage = TrailMenu::EPage;
+    enum class EKind : uint8
+    {
+        Big,
+        Field,
+        Input,
+        Act,
+        Entry
+    };
+    struct FRow
+    {
+        FString Id;
+        EKind Kind = EKind::Big;
+        bool bGap = false;
+        int32 Rider = INDEX_NONE;
+    };
+    struct FSlot
+    {
+        float Y, H, W;
+    };
 
   public:
     SLATE_BEGIN_ARGS(STrailMenu)
     {
     }
     SLATE_END_ARGS()
-    void Construct(const FArguments &, UTrailMenuFeature *Owner, APlayerController *PC, bool Title)
+    void Construct(const FArguments&, UTrailMenuFeature* Owner, APlayerController* PC, bool Title)
     {
         Feature = Owner;
         Player = PC;
-        // The viewport survives client travel and may still be in the title screen input mode.
-        PC->SetShowMouseCursor(false);
-        PC->SetInputMode(FInputModeGameOnly());
         Root = Title ? EPage::Title : EPage::Session;
         Font = MakeShared<FStandaloneCompositeFont>(NAME_None,
                                                     FPaths::ProjectContentDir() / TEXT("Features/TrailMenu/Anton.ttf"),
                                                     EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+        FieldName = Owner->SuggestedFieldName();
         Show(Root);
-    }
-    void ConnectionFailed()
-    {
-        Show(EPage::Join);
-        Message = TEXT("COULD NOT JOIN. CHECK ADDRESS AND SERVER.");
     }
     bool SupportsKeyboardFocus() const override
     {
@@ -100,221 +148,609 @@ class STrailMenu final : public SLeafWidget
     {
         return FVector2D(1600, 900);
     }
-    bool RejectedAddress() const
-    {
-        return Page == EPage::Join && !Message.IsEmpty() && Address.IsEmpty();
-    }
     bool IsTitle() const
     {
         return Root == EPage::Title;
     }
+    EPage GetPage() const
+    {
+        return Page;
+    }
+    bool RejectedAddress() const
+    {
+        return Page == EPage::Join && !Message.IsEmpty() && Typed.IsEmpty();
+    }
+    void Failed(TrailMenu::EFailure Failure, const FString& Status)
+    {
+        FailCopy = TrailMenu::FailureCopy(Failure, Target, Status);
+        // Online play is installed but has no keys yet.
+        if (Failure == TrailMenu::EFailure::NotSetUp && FFieldRides::Get().Registered())
+            FailCopy.Detail = TEXT("ADD .ENV.EOS AND RESTART. SEE THE README.");
+        Retry = FailCopy.bRetry ? (Failure == TrailMenu::EFailure::OpenFailed ? TEXT("OPEN") : TEXT("JOIN")) : TEXT("");
+        AddressNext = Failure == TrailMenu::EFailure::NotSetUp;
+        Show(EPage::Failed);
+    }
+    void Type(const FString& Text, bool bReplace = false)
+    {
+        if (bReplace)
+            Typed.Empty();
+        for (TCHAR C : Text)
+            OnChar(C);
+    }
+    void SetTarget(const FString& To)
+    {
+        Target = To;
+    }
+    void Select(const FString& Id)
+    {
+        Selected = FMath::Max(0, Rows.IndexOfByPredicate([&](const FRow& R) { return R.Id == Id; }));
+    }
+    void SelectRider(bool bOther)
+    {
+        for (int I = 0; I < Rows.Num(); ++I)
+            if (Rows[I].Kind == EKind::Entry && Herd.IsValidIndex(Rows[I].Rider) && Herd[Rows[I].Rider].bYou != bOther)
+            {
+                Selected = I;
+                return;
+            }
+    }
     void Show(EPage Next)
     {
+        if (!Feature.IsValid())
+            return;
         Page = Next;
         Selected = 0;
         Message.Empty();
+        Rows.Reset();
+        const bool bField = Feature->InField();
+        auto Add = [&](const TCHAR* Id, EKind Kind = EKind::Big, bool bGap = false)
+        { Rows.Add({Id, Kind, bGap}); };
         switch (Page)
         {
         case EPage::Title:
-            Rows = {TEXT("PLAY"), TEXT("JOIN FRIENDS"), TEXT("SETTINGS"), TEXT("QUIT")};
+            Add(TEXT("RIDE ALONE"));
+            Add(TEXT("OPEN A FIELD"));
+            Add(TEXT("JOIN FRIENDS"));
+            if (Feature->CanReincarnate())
+                Add(TEXT("REINCARNATE"));
+            Add(TEXT("SETTINGS"));
+            Add(TEXT("QUIT"));
             break;
         case EPage::Session:
-            Rows = {TEXT("RESUME"), TEXT("FRIENDS"), TEXT("SETTINGS"), TEXT("CONTROLS"), TEXT("LEAVE GAME")};
+            Add(TEXT("RESUME"));
+            if (bField)
+            {
+                Add(TEXT("HERD"));
+                Add(TEXT("INVITE FRIENDS"));
+            }
+            else
+                Add(TEXT("OPEN THE GATE"));
+            if (Feature->CanReincarnate())
+                Add(TEXT("REINCARNATE"));
+            Add(TEXT("SETTINGS"));
+            Add(TEXT("CONTROLS"));
+            Add(!bField ? TEXT("LEAVE GAME") : IsHost() ? TEXT("CLOSE THE FIELD") : TEXT("LEAVE THE FIELD"));
+            break;
+        case EPage::Open:
+            Add(TEXT("PLACE"), EKind::Field);
+            Add(TEXT("FIELD NAME"), EKind::Field);
+            Add(TEXT("ROOM FOR"), EKind::Field);
+            Add(TEXT("OPEN THE GATE"), EKind::Act, true);
+            Add(TEXT("BACK"), EKind::Act);
             break;
         case EPage::Join:
-            Rows = {TEXT(""), TEXT("CONNECT"), TEXT("BACK")};
+            Add(TEXT("TYPED"), EKind::Input);
+            Add(TEXT("RIDE OVER"), EKind::Act);
+            Add(TEXT("BACK"), EKind::Act);
             break;
-        case EPage::Friends:
-        case EPage::Controls:
-            Rows = {TEXT("BACK")};
+        case EPage::Riding:
+            Add(TEXT("CANCEL"), EKind::Act);
+            break;
+        case EPage::Failed:
+            if (AddressNext)
+                Add(TEXT("TYPE AN ADDRESS"), EKind::Act);
+            else if (!Retry.IsEmpty())
+                Add(TEXT("TRY AGAIN"), EKind::Act);
+            Add(TEXT("BACK"), EKind::Act);
+            break;
+        case EPage::Herd:
+            Herd = TrailMenu::Herd(*Player->GetWorld());
+            for (int I = 0; I < FMath::Min(Herd.Num(), 8); ++I)
+                Rows.Add({TEXT("RIDER"), EKind::Entry, false, I});
+            Add(TEXT("INVITE FRIENDS"), EKind::Act, true);
+            Add(TEXT("BACK"), EKind::Act);
+            break;
+        case EPage::Invite:
+            InviteText = Feature->InviteText(bInviteCode);
+            Add(bInviteCode ? TEXT("COPY CODE") : TEXT("COPY ADDRESS"), EKind::Act);
+            Add(TEXT("BACK"), EKind::Act);
+            break;
+        case EPage::Leave:
+            Add(IsHost() ? TEXT("CLOSE THE FIELD") : TEXT("LEAVE"), EKind::Act);
+            Add(TEXT("STAY"), EKind::Act);
+            break;
+        case EPage::SendHome:
+            Add(TEXT("SEND HOME"), EKind::Act);
+            Add(TEXT("STAY"), EKind::Act);
             break;
         case EPage::Settings:
-            Rows = {TEXT(""), TEXT(""), TEXT(""), TEXT("BACK")};
+            Add(TEXT("VSYNC"), EKind::Field);
+            Add(TEXT("SHADOWS"), EKind::Field);
+            Add(TEXT("REDUCED MOTION"), EKind::Field);
+            Add(TEXT("BACK"), EKind::Act, true);
+            break;
+        case EPage::Controls:
+            Add(TEXT("BACK"), EKind::Act);
             break;
         }
-        if ((Page == EPage::Title || Page == EPage::Session) && Feature.IsValid() && Feature->CanReincarnate())
-            Rows.Insert(FString(TEXT("REINCARNATE")), 2);
         Invalidate(EInvalidateWidgetReason::Paint);
+    }
+    // The page the menu opened on. Backing out of it resumes riding unless it is the root.
+    void SetEntry(EPage P)
+    {
+        Entry = P;
+        Show(P);
     }
     void Back()
     {
-        if (Page != Root)
-            Show(Root);
-        else if (!IsTitle())
+        switch (Page)
+        {
+        case EPage::Riding:
+            Feature->CancelJoin();
+            Show(TrailMenu::Attempt().bHosting ? EPage::Open : EPage::Join);
+            return;
+        case EPage::Failed:
+            Show(TrailMenu::Attempt().bHosting ? EPage::Open : EPage::Join);
+            return;
+        case EPage::Leave:
+            Show(EPage::Session);
+            Select(Rows.Last().Id);
+            return;
+        case EPage::SendHome:
+            Show(EPage::Herd);
+            return;
+        default:
+            break;
+        }
+        if (Page == Root)
+        {
+            if (!IsTitle())
+                Feature->Ride();
+        }
+        else if (Page == Entry)
             Feature->Ride();
+        else
+            Show(Root);
+    }
+    void Change(int32 Delta)
+    {
+        if (!Rows.IsValidIndex(Selected) || Rows[Selected].Kind != EKind::Field)
+            return;
+        const FString& Id = Rows[Selected].Id;
+        if (Id == TEXT("PLACE"))
+            Place = (Place + Delta + TrailMenu::Places().Num()) % TrailMenu::Places().Num();
+        else if (Id == TEXT("ROOM FOR"))
+            Horses = TrailMenu::MinHorses +
+                     (Horses - TrailMenu::MinHorses + Delta + (TrailMenu::MaxHorses - TrailMenu::MinHorses + 1)) %
+                         (TrailMenu::MaxHorses - TrailMenu::MinHorses + 1);
+        else if (Id == TEXT("REDUCED MOTION"))
+        {
+            GConfig->SetBool(TEXT("Riding"), TEXT("ReducedMotion"), !Riding::ReducedMotion(), GGameUserSettingsIni);
+            GConfig->Flush(false, GGameUserSettingsIni);
+        }
+        else if (auto* Settings = UGameUserSettings::GetGameUserSettings())
+        {
+            if (Id == TEXT("VSYNC"))
+                Settings->SetVSyncEnabled(!Settings->IsVSyncEnabled());
+            else if (Id == TEXT("SHADOWS"))
+                Settings->SetShadowQuality((Settings->GetShadowQuality() + Delta + 5) % 5);
+            else
+                return;
+            Settings->ApplyNonResolutionSettings();
+            Settings->SaveSettings();
+        }
+        Message.Empty();
+    }
+    void RideTo(const FString& Wanted)
+    {
+        FString Out;
+        const TrailMenu::ETarget Kind = TrailMenu::ParseTarget(Wanted, Out);
+        if (Kind == TrailMenu::ETarget::Invalid)
+        {
+            Message = TEXT("THAT IS NEITHER A CODE NOR AN ADDRESS. TRY H7K 3QX OR 192.168.1.20:7777");
+            return;
+        }
+        Target = Out;
+        // A first-time rider fills in the Rebirth Office before meeting friends.
+        Feature->FirstLook(
+            [Weak = TWeakPtr<STrailMenu>(SharedThis(this)), Out, bCode = Kind == TrailMenu::ETarget::Code]()
+            {
+                const TSharedPtr<STrailMenu> Self = Weak.Pin();
+                if (!Self || !Self->Feature.IsValid())
+                    return;
+                TrailMenu::EFailure Failure = TrailMenu::EFailure::None;
+                if (Self->Feature->JoinField(Out, bCode, Failure))
+                    Self->Show(EPage::Riding);
+                else
+                    Self->Failed(Failure, FString());
+            });
     }
     void Activate()
     {
-        if (!Player.IsValid() || !Feature.IsValid())
+        if (!Player.IsValid() || !Feature.IsValid() || !Rows.IsValidIndex(Selected))
             return;
-        switch (Page)
+        const FRow Row = Rows[Selected];
+        const FString& Id = Row.Id;
+        if (Row.Kind == EKind::Field)
         {
-        case EPage::Title:
-        case EPage::Session:
-        {
-            const FString Row = Rows[Selected];
-            if (Row == TEXT("PLAY"))
-                Feature->FirstLook([Owner = Feature]() {
+            if (Id == TEXT("FIELD NAME"))
+                Selected++;
+            else
+                Change(1);
+            return;
+        }
+        if (Id == TEXT("RIDE ALONE"))
+            Feature->FirstLook(
+                [Owner = Feature]()
+                {
                     if (Owner.IsValid())
                         Owner->Ride();
                 });
-            else if (Row == TEXT("RESUME"))
-                Feature->Ride();
-            else if (Row == TEXT("JOIN FRIENDS"))
-                Show(EPage::Join);
-            else if (Row == TEXT("FRIENDS"))
-                Show(EPage::Friends);
-            else if (Row == TEXT("REINCARNATE"))
-                Feature->Reincarnate(IsTitle());
-            else if (Row == TEXT("SETTINGS"))
-                Show(EPage::Settings);
-            else if (Row == TEXT("CONTROLS"))
-                Show(EPage::Controls);
-            else if (Row == TEXT("QUIT"))
-                UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false);
-            else if (Row == TEXT("LEAVE GAME"))
-                UGameplayStatics::OpenLevel(Player.Get(), FName(TrailMenu::Map));
-            break;
+        else if (Id == TEXT("RESUME"))
+            Feature->Ride();
+        else if (Id == TEXT("OPEN A FIELD") || (Id == TEXT("OPEN THE GATE") && Page != EPage::Open))
+        {
+            Show(EPage::Open);
+            Select(TEXT("OPEN THE GATE"));
         }
-        case EPage::Settings:
-            if (Selected == 2)
+        else if (Id == TEXT("OPEN THE GATE"))
+        {
+            FieldName = TrailMenu::CleanFieldName(FieldName);
+            if (FieldName.IsEmpty())
             {
-                GConfig->SetBool(TEXT("Riding"), TEXT("ReducedMotion"), !Riding::ReducedMotion(), GGameUserSettingsIni);
-                GConfig->Flush(false, GGameUserSettingsIni);
-                break;
+                Message = TEXT("EVERY FIELD NEEDS A NAME. THE OFFICE INSISTS.");
+                Select(TEXT("FIELD NAME"));
+                return;
             }
-            if (Selected == 3)
-            {
-                Back();
-                break;
-            }
-            if (auto *Settings = UGameUserSettings::GetGameUserSettings())
-            {
-                if (Selected == 0)
-                    Settings->SetVSyncEnabled(!Settings->IsVSyncEnabled());
-                else
-                    Settings->SetShadowQuality((Settings->GetShadowQuality() + 1) % 5);
-                Settings->ApplyNonResolutionSettings();
-                Settings->SaveSettings();
-            }
-            break;
-        case EPage::Join:
-            if (Selected == 2)
-                Back();
-            else if (!TrailMenu::ValidAddress(Address))
-                Message = TEXT("ENTER AN IPV4 ADDRESS AND OPTIONAL PORT");
-            else
-            {
-                // A first-time rider fills in the Rebirth Office before meeting friends.
-                Feature->FirstLook([Weak = TWeakPtr<STrailMenu>(SharedThis(this))]() {
-                    if (const TSharedPtr<STrailMenu> Self = Weak.Pin(); Self && Self->Player.IsValid())
+            Feature->FirstLook(
+                [Weak = TWeakPtr<STrailMenu>(SharedThis(this))]()
+                {
+                    if (const TSharedPtr<STrailMenu> Self = Weak.Pin(); Self && Self->Feature.IsValid())
                     {
-                        Self->Message = TEXT("CONNECTING...");
-                        Self->Player->ClientTravel(Self->Address, TRAVEL_Absolute);
+                        Self->Target.Empty();
+                        Self->Feature->OpenField(Self->Place, Self->Horses, Self->FieldName);
+                        Self->Show(EPage::Riding);
                     }
                 });
+        }
+        else if (Id == TEXT("JOIN FRIENDS"))
+            Show(EPage::Join);
+        else if (Id == TEXT("HERD"))
+            Show(EPage::Herd);
+        else if (Id == TEXT("INVITE FRIENDS"))
+            Show(EPage::Invite);
+        else if (Id == TEXT("REINCARNATE"))
+            Feature->Reincarnate(IsTitle());
+        else if (Id == TEXT("SETTINGS"))
+            Show(EPage::Settings);
+        else if (Id == TEXT("CONTROLS"))
+            Show(EPage::Controls);
+        else if (Id == TEXT("QUIT"))
+            UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false);
+        else if (Id == TEXT("LEAVE GAME"))
+            UGameplayStatics::OpenLevel(Player.Get(), FName(TrailMenu::TitleMap()));
+        else if (Id == TEXT("LEAVE THE FIELD") || (Id == TEXT("CLOSE THE FIELD") && Page == EPage::Session))
+        {
+            Show(EPage::Leave);
+            Selected = 1;
+        }
+        else if (Id == TEXT("LEAVE") || Id == TEXT("CLOSE THE FIELD"))
+        {
+            if (TrailMenu::bReviewGuest)
+                return;
+            Feature->LeaveField();
+        }
+        else if (Id == TEXT("TYPED") || Id == TEXT("RIDE OVER"))
+            RideTo(Typed);
+        else if (Id == TEXT("TRY AGAIN"))
+        {
+            if (Retry == TEXT("OPEN"))
+            {
+                Feature->OpenField(Place, Horses, FieldName);
+                Show(EPage::Riding);
             }
-            break;
-        default:
+            else
+                RideTo(Target);
+        }
+        else if (Id == TEXT("TYPE AN ADDRESS"))
+        {
+            Typed.Empty();
+            Show(EPage::Join);
+        }
+        else if (Id == TEXT("RIDER"))
+        {
+            if (Herd.IsValidIndex(Row.Rider) && IsHost() && !Herd[Row.Rider].bYou && Herd[Row.Rider].State.IsValid())
+            {
+                Kick = Herd[Row.Rider];
+                Show(EPage::SendHome);
+                Selected = 1;
+            }
+        }
+        else if (Id == TEXT("SEND HOME"))
+        {
+            Feature->SendHome(Kick.State.Get());
+            Show(EPage::Herd);
+        }
+        else if (Id == TEXT("STAY"))
             Back();
-            break;
+        else if (Id == TEXT("COPY CODE") || Id == TEXT("COPY ADDRESS"))
+        {
+            FPlatformApplicationMisc::ClipboardCopy(*InviteText);
+            Message = TEXT("COPIED. PASTE IT WHEREVER YOUR FRIENDS ARE.");
+        }
+        else if (Id == TEXT("BACK"))
+        {
+            if (Page == EPage::Join || Page == EPage::Failed)
+                Show(EPage::Title);
+            else
+                Back();
+        }
+        else if (Id == TEXT("CANCEL"))
+            Back();
+    }
+    void OnChar(TCHAR C)
+    {
+        if (!Rows.IsValidIndex(Selected))
+            return;
+        const FString& Id = Rows[Selected].Id;
+        if (Id == TEXT("TYPED") && Typed.Len() < TrailMenu::MaxTyped &&
+            (FChar::IsAlnum(C) || C == '.' || C == ':' || C == ' ' || C == '-'))
+        {
+            Message.Empty();
+            Typed.AppendChar(FChar::ToUpper(C));
+        }
+        if (Id == TEXT("FIELD NAME") && FieldName.Len() < TrailMenu::MaxFieldName && TrailMenu::IsFieldNameChar(C) &&
+            !(C == ' ' && (FieldName.IsEmpty() || FieldName.EndsWith(TEXT(" ")))))
+        {
+            Message.Empty();
+            FieldName.AppendChar(FChar::ToUpper(C));
         }
     }
-    FReply OnKeyDown(const FGeometry &, const FKeyEvent &Event) override
+    FReply OnKeyDown(const FGeometry&, const FKeyEvent& Event) override
     {
         const auto Key = Event.GetKey();
+        const FString Id = Rows.IsValidIndex(Selected) ? Rows[Selected].Id : FString();
+        FString* Text = Id == TEXT("TYPED") ? &Typed : Id == TEXT("FIELD NAME") ? &FieldName : nullptr;
         if (Key == EKeys::Escape)
             Back();
         else if (Key == EKeys::Up || Key == EKeys::Down)
-            Selected = (Selected + (Key == EKeys::Down ? 1 : Rows.Num() - 1)) % Rows.Num();
+        {
+            if (Rows.Num())
+                Selected = (Selected + (Key == EKeys::Down ? 1 : Rows.Num() - 1)) % Rows.Num();
+        }
+        else if (Key == EKeys::Left || Key == EKeys::Right)
+            Change(Key == EKeys::Right ? 1 : -1);
         else if (Key == EKeys::Enter && !Event.IsRepeat())
             Activate();
-        else if (Page == EPage::Join && Selected == 0)
+        else if (Key == EKeys::Tab && Feature.IsValid() && Feature->InField())
         {
-            if (Key == EKeys::BackSpace && !Address.IsEmpty())
-                Address.LeftChopInline(1);
+            if (Page == EPage::Herd)
+                Feature->Ride();
+            else
+                Show(EPage::Herd);
+        }
+        else if (Key == EKeys::R && Page == EPage::Title && !Text && TrailMenu::CanRideBack(TrailMenu::LastExit()))
+            RideTo(TrailMenu::LastExit().Target);
+        else if (Text)
+        {
+            if (Key == EKeys::BackSpace && !Text->IsEmpty())
+                Text->LeftChopInline(1);
             if (Key == EKeys::Delete)
-                Address.Empty();
+                Text->Empty();
             if (Key == EKeys::V && Event.IsControlDown())
             {
                 FString Paste;
                 FPlatformApplicationMisc::ClipboardPaste(Paste);
-                Address = Paste.TrimStartAndEnd().Left(21);
+                Text->Empty();
+                Type(Paste.TrimStartAndEnd());
             }
         }
         return FReply::Handled();
     }
-    FReply OnKeyChar(const FGeometry &, const FCharacterEvent &Event) override
+    FReply OnKeyChar(const FGeometry&, const FCharacterEvent& Event) override
     {
-        TCHAR C = Event.GetCharacter();
-        if (Page == EPage::Join && Selected == 0 && Address.Len() < 21 && (FChar::IsDigit(C) || C == '.' || C == ':'))
-        {
-            Message.Empty();
-            Address.AppendChar(C);
-        }
+        OnChar(Event.GetCharacter());
         return FReply::Handled();
     }
-    float Scale(const FGeometry &G) const
+    void Tick(const FGeometry& G, const double Now, const float Delta) override
+    {
+        SLeafWidget::Tick(G, Now, Delta);
+        if (!Feature.IsValid())
+            return;
+        auto& A = TrailMenu::Attempt();
+        if (Page == EPage::Riding)
+        {
+            if (A.Failure != TrailMenu::EFailure::None)
+                // Keep the failure: a failed join usually reloads the title, which shows it again.
+                Failed(A.Failure, A.Status);
+            else if (FFieldRides::Get().HasFailed())
+                Feature->Fail(A.bHosting ? TrailMenu::EFailure::OpenFailed : TrailMenu::EFailure::Refused,
+                              FFieldRides::Get().StatusNow());
+            else if (A.bActive && !A.bHosting && FPlatformTime::Seconds() - Feature->JoinStarted > TrailMenu::JoinTimeout)
+            {
+                Feature->CancelJoin();
+                Feature->Fail(TrailMenu::EFailure::NobodyCame);
+            }
+        }
+        if (Page == EPage::Herd && FMath::Fmod(Now, .5) < Delta)
+        {
+            // Riders come and go while the page is open.
+            const int32 Was = Selected;
+            Herd = TrailMenu::Herd(*Player->GetWorld());
+            const int32 Riders = Rows.FilterByPredicate([](const FRow& R) { return R.Kind == EKind::Entry; }).Num();
+            if (Riders != FMath::Min(Herd.Num(), 8))
+            {
+                Show(EPage::Herd);
+                Selected = FMath::Min(Was, Rows.Num() - 1);
+            }
+        }
+        if (Page == EPage::SendHome && !Kick.State.IsValid())
+            Show(EPage::Herd);
+    }
+    float Scale(const FGeometry& G) const
     {
         return FMath::Min(G.GetLocalSize().X / 1250.f, G.GetLocalSize().Y / 900.f);
     }
-    float FirstRow() const
+    float Top() const
     {
-        if (Page == EPage::Controls || Page == EPage::Friends)
-            return 705;
-        // Six session rows need the room under the heading.
-        if (Page == EPage::Session && Rows.Num() > 5)
+        switch (Page)
+        {
+        case EPage::Title:
+            return Rows.Num() > 5 ? 290 : 345;
+        case EPage::Open:
+            return 232;
+        case EPage::Session:
+            return Feature.IsValid() && Feature->InField() ? 250 : 232;
+        case EPage::Herd:
+        case EPage::Join:
+        case EPage::Settings:
             return 250;
-        return Page == EPage::Title ? 345 : TrailMenu::Start;
+        case EPage::Riding:
+            return 560;
+        case EPage::Failed:
+        case EPage::Leave:
+            return 420;
+        case EPage::SendHome:
+            return 400;
+        case EPage::Invite:
+            return 470;
+        case EPage::Controls:
+            return 705;
+        }
+        return 314;
     }
-    int Hit(const FGeometry &G, const FPointerEvent &E) const
+    bool Compact() const
+    {
+        return Page == EPage::Session && Rows.Num() > 5;
+    }
+    TArray<FSlot> Slots() const
+    {
+        TArray<FSlot> Out;
+        float Y = Top();
+        for (const FRow& R : Rows)
+        {
+            if (R.bGap)
+                Y += 22;
+            switch (R.Kind)
+            {
+            case EKind::Big:
+                Out.Add({Y, Compact() ? 62.f : 76.f, 425});
+                Y += Compact() ? 70 : Page == EPage::Title && Rows.Num() > 5 ? 82 : 88;
+                break;
+            case EKind::Field:
+                Out.Add({Y, 46, 700});
+                Y += 52;
+                break;
+            case EKind::Input:
+                Out.Add({Y, 70, 560});
+                Y += 82;
+                break;
+            case EKind::Act:
+                Out.Add({Y, 56, 440});
+                Y += 62;
+                break;
+            case EKind::Entry:
+                Out.Add({Y, 58, 660});
+                Y += 64;
+                break;
+            }
+        }
+        return Out;
+    }
+    int Hit(const FGeometry& G, const FPointerEvent& E) const
     {
         const auto P = G.AbsoluteToLocal(E.GetScreenSpacePosition()) / Scale(G);
-        float Y = P.Y - FirstRow();
-        int I = FMath::FloorToInt(Y / TrailMenu::Step);
-        return P.X >= 48 && P.X < 48 + TrailMenu::Width && Rows.IsValidIndex(I) && Y - I * TrailMenu::Step < 76 ? I
-                                                                                                                : INDEX_NONE;
+        const TArray<FSlot> S = Slots();
+        for (int I = 0; I < S.Num(); ++I)
+            if (P.X >= 48 && P.X < 48 + S[I].W && P.Y >= S[I].Y && P.Y < S[I].Y + S[I].H)
+                return I;
+        return INDEX_NONE;
     }
-    FReply OnMouseMove(const FGeometry &G, const FPointerEvent &E) override
+    FReply OnMouseMove(const FGeometry& G, const FPointerEvent& E) override
     {
         int I = Hit(G, E);
         if (I != INDEX_NONE && !E.GetCursorDelta().IsNearlyZero())
             Selected = I;
         return FReply::Handled();
     }
-    FReply OnMouseButtonDown(const FGeometry &G, const FPointerEvent &E) override
+    FReply OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override
     {
         int I = Hit(G, E);
         if (I != INDEX_NONE && E.GetEffectingButton() == EKeys::LeftMouseButton)
         {
             Selected = I;
-            if (Page != EPage::Join || I != 0)
+            if (Rows[I].Kind != EKind::Input && Rows[I].Id != TEXT("FIELD NAME"))
                 Activate();
         }
         return FReply::Handled();
     }
-    int32 OnPaint(const FPaintArgs &, const FGeometry &G, const FSlateRect &, FSlateWindowElementList &Out, int32 Layer,
-                  const FWidgetStyle &, bool) const override;
+    int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer,
+                  const FWidgetStyle&, bool) const override;
 
   private:
+    bool IsHost() const
+    {
+        return Feature.IsValid() && Feature->IsHost() && !TrailMenu::bReviewGuest;
+    }
+    FString RowText(const FRow& R) const;
     TWeakObjectPtr<UTrailMenuFeature> Feature;
     TWeakObjectPtr<APlayerController> Player;
     TSharedPtr<FStandaloneCompositeFont> Font;
-    TArray<FString> Rows;
-    EPage Root, Page;
+    TArray<FRow> Rows;
+    TArray<TrailMenu::FRider> Herd;
+    TrailMenu::FRider Kick;
+    TrailMenu::FCopy FailCopy;
+    EPage Root = EPage::Title, Page = EPage::Title, Entry = EPage::Title;
     int Selected = 0;
-    FString Address, Message;
+    int32 Place = 0, Horses = TrailMenu::MaxHorses;
+    bool bInviteCode = false, AddressNext = false;
+    FString Typed, Message, FieldName, Target, Retry, InviteText;
 };
 
-int32 STrailMenu::OnPaint(const FPaintArgs &, const FGeometry &G, const FSlateRect &, FSlateWindowElementList &Out,
-                          int32 Layer, const FWidgetStyle &, bool) const
+FString STrailMenu::RowText(const FRow& R) const
+{
+    if (R.Id == TEXT("PLACE"))
+        return TrailMenu::Places()[Place].Name;
+    if (R.Id == TEXT("ROOM FOR"))
+        return FString::Printf(TEXT("%d HORSES"), Horses);
+    if (R.Id == TEXT("FIELD NAME"))
+        return FieldName;
+    if (R.Id == TEXT("REDUCED MOTION"))
+        return Riding::ReducedMotion() ? TEXT("ON") : TEXT("OFF");
+    if (auto* Settings = UGameUserSettings::GetGameUserSettings())
+    {
+        if (R.Id == TEXT("VSYNC"))
+            return Settings->IsVSyncEnabled() ? TEXT("ON") : TEXT("OFF");
+        if (R.Id == TEXT("SHADOWS"))
+        {
+            const TCHAR* Levels[] = {TEXT("LOW"), TEXT("MEDIUM"), TEXT("HIGH"), TEXT("EPIC"), TEXT("CINEMATIC")};
+            return Levels[FMath::Clamp(Settings->GetShadowQuality(), 0, 4)];
+        }
+    }
+    return R.Id;
+}
+
+int32 STrailMenu::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out,
+                          int32 Layer, const FWidgetStyle&, bool) const
 {
     using namespace TrailMenu;
-    if (!Player.IsValid())
+    if (!Player.IsValid() || !Feature.IsValid())
         return Layer;
     const float S = Scale(G);
     if (S <= 0)
         return Layer;
+    const double Now = FPlatformTime::Seconds();
+    const bool bBlink = FMath::Fmod(Now, 1.0) < .6;
     auto Geo = [&](float X, float Y, float W, float H)
     { return G.ToPaintGeometry(FVector2f(W * S, H * S), FSlateLayoutTransform(FVector2f(X * S, Y * S))); };
     const FLinearColor Dark(.001f, .005f, .004f, .86f);
@@ -323,110 +759,445 @@ int32 STrailMenu::OnPaint(const FPaintArgs &, const FGeometry &G, const FSlateRe
                                      FSlateGradientStop(FVector2f(315 * S, 0), FLinearColor(.002, .006, .005, .64)),
                                      FSlateGradientStop(FVector2f(840 * S, 0), FLinearColor::Transparent)},
                                     Orient_Vertical);
-    auto Box = [&](float X, float Y, float W, float H, FLinearColor Color)
+    auto Box = [&](float X, float Y, float W, float H, FLinearColor Color, int32 Above = 1)
     {
-        FSlateDrawElement::MakeBox(Out, Layer + 1, Geo(X, Y, W, H), FCoreStyle::Get().GetBrush("WhiteBrush"),
+        FSlateDrawElement::MakeBox(Out, Layer + Above, Geo(X, Y, W, H), FCoreStyle::Get().GetBrush("WhiteBrush"),
                                    ESlateDrawEffect::None, Color);
     };
-    auto Label = [&](float X, float Y, float Size, const FString &Value, FLinearColor Color = FLinearColor::White)
+    auto Outline = [&](float X, float Y, float W, float H, float T, FLinearColor Color)
     {
-        FSlateDrawElement::MakeText(Out, Layer + 2, Geo(X, Y, 1000, 170), Value, FSlateFontInfo(Font, Size * S),
+        Box(X, Y, W, T, Color, 2);
+        Box(X, Y + H - T, W, T, Color, 2);
+        Box(X, Y, T, H, Color, 2);
+        Box(X + W - T, Y, T, H, Color, 2);
+    };
+    auto Label = [&](float X, float Y, float Size, const FString& Value, FLinearColor Color = FLinearColor::White)
+    {
+        FSlateDrawElement::MakeText(Out, Layer + 2, Geo(X, Y, 1400, 170), Value, FSlateFontInfo(Font, Size * S),
                                     ESlateDrawEffect::None, Color);
     };
-    auto *State = Player->GetWorld()->GetGameState();
-    if (Page == EPage::Title)
+    const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+    auto Width = [&](float Size, const FString& Value)
+    { return Measure->Measure(Value, FSlateFontInfo(Font, Size)).X; };
+    // Text sits a little above the middle of its bar, as the title rows always have.
+    auto Centre = [](float H, float Size) { return (H - 1.85f * Size) / 2; };
+    auto Keys = [&](const FString& Text) { Label(55, 816, 20, Text); };
+    // A paragraph that wraps before it leaves the dark wash. Returns the next free line.
+    auto Para = [&](float Y, float Size, const FString& Text, FLinearColor Color = FLinearColor::White)
+    {
+        TArray<FString> Words;
+        Text.ParseIntoArray(Words, TEXT(" "));
+        FString Line;
+        for (const FString& Word : Words)
+        {
+            const FString Next = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+            if (!Line.IsEmpty() && Width(Size, Next) > 720)
+            {
+                Label(57, Y, Size, Line, Color);
+                Y += Size * 1.8f;
+                Line = Word;
+            }
+            else
+                Line = Next;
+        }
+        if (!Line.IsEmpty())
+        {
+            Label(57, Y, Size, Line, Color);
+            Y += Size * 1.8f;
+        }
+        return Y;
+    };
+    auto Heading = [&](const FString& Text, const FString& Sub = FString())
+    {
+        // Pages over a running field carry the herd count. Pages over the title do not.
+        if (Root == EPage::Title)
+        {
+            Label(54, 60, 53, Text);
+            if (!Sub.IsEmpty())
+                Label(57, 140, 20, Sub, Dim);
+            return;
+        }
+        auto* State = Player->GetWorld()->GetGameState();
+        Box(57, 84, 15, 15, Lime);
+        Label(87, 67, 23,
+              !Feature->InField() ? FString(TEXT("SOLO"))
+                                  : FString::Printf(TEXT("%d IN THE FIELD"), State ? State->PlayerArray.Num() : 1));
+        Label(54, 105, 53, Text);
+        if (!Sub.IsEmpty())
+            Label(57, 192, 19, Sub, Dim);
+    };
+
+    const FString Field = Feature->FieldName();
+    switch (Page)
+    {
+    case EPage::Title:
     {
         Label(51, 57, 50, TEXT("REINCARNATED"));
         Label(47, 121, 101, TEXT("AS A HORSE"));
+        const FExit& Exit = LastExit();
+        const FString Why = ExitLine(Exit);
+        if (!Why.IsEmpty())
+        {
+            const float Y = CanRideBack(Exit) ? 790 : 812;
+            Box(57, Y + 15, 9, 9, Lime);
+            Label(76, Y, 21, Why);
+        }
+        if (CanRideBack(Exit))
+        {
+            const FString Line = RideBackLine(Exit) + TEXT("     ");
+            const float W = Width(19, Line) + Width(19, TEXT("[R]  RIDE BACK"));
+            Box(48, 832, W + 46, 44, Panel);
+            Label(70, 837, 19, Line, Dim);
+            Label(70 + Width(19, Line), 837, 19, TEXT("[R]  RIDE BACK"), Lime);
+        }
+        break;
     }
-    else
+    case EPage::Session:
+        Heading(Feature->InField() ? Field
+                                   : Player->GetWorld()->GetMapName() == TEXT("PineTrail") ? FString(TEXT("PINE VALLEY"))
+                                                                                         : FString(TEXT("ARENA")),
+                !Feature->InField() ? FString()
+                                    : FString(TEXT("THE FIELD KEEPS GOING WHILE YOU ARE IN HERE.")));
+        Keys(TEXT("[ ESC ]    RESUME"));
+        break;
+    case EPage::Open:
     {
-        Box(57, 84, 15, 15, Lime);
-        Label(87, 67, 23,
-              Player->GetNetMode() == NM_Standalone
-                  ? TEXT("SOLO")
-                  : FString::Printf(TEXT("%d ONLINE"), State ? State->PlayerArray.Num() : 1));
-        FString Heading = Player->GetWorld()->GetMapName() == TEXT("PineTrail") ? TEXT("PINE VALLEY") : TEXT("ARENA");
-        if (Page == EPage::Join)
-            Heading = TEXT("JOIN FRIENDS");
-        if (Page == EPage::Controls)
-            Heading = TEXT("CONTROLS");
-        if (Page == EPage::Friends)
-            Heading = TEXT("FRIENDS");
-        if (Page == EPage::Settings)
-            Heading = TEXT("SETTINGS");
-        Label(54, 105, 53, Heading);
-        Label(55, 816, 20, TEXT("[ ESC ]    BACK"));
+        Box(57, 52, 15, 15, Lime);
+        Label(87, 35, 21, TEXT("FORM H-2     FIELD PERMIT"));
+        Label(54, 66, 58, TEXT("OPEN A FIELD"));
+        Label(57, 160, 17, TEXT("FRIENDS NEED SOMEWHERE TO STAND. THE OFFICE NEEDS A FORM."), Dim);
+        Box(57, 771, 9, 9, Lime);
+        Label(76, 761, 15, TEXT("CLERK"), Dim);
+        Label(136, 757, 19, Message.IsEmpty() ? Quip(Selected, Horses, FFieldRides::Get().Online(), FFieldRides::Get().Registered()) : Message, Lime);
+        Label(55, 826, 15, TEXT("[UP / DOWN]  CHOOSE     [LEFT / RIGHT]  CHANGE     [ENTER]  OPEN     [ESC]  BACK"),
+              Dim);
+        break;
     }
-    if (Page == EPage::Join)
+    case EPage::Join:
+        Heading(TEXT("JOIN FRIENDS"), FFieldRides::Get().Online()
+                                          ? TEXT("GATE CODE OR ADDRESS      ASK THE HOST. A CODE LOOKS LIKE H7K 3QX")
+                                          : TEXT("SERVER ADDRESS      ASK THE HOST. IT LOOKS LIKE 192.168.1.20:7777"));
+        Label(57, 480, 21, Message, Lime);
+        Keys(TEXT("[ ENTER ]    RIDE OVER        [ CTRL V ]    PASTE        [ ESC ]    BACK"));
+        break;
+    case EPage::Riding:
     {
-        Label(57, 257, 21, TEXT("SERVER ADDRESS     e.g. 127.0.0.1:7777"));
-        Label(57, 603, 19, Message, Lime);
+        const bool bHosting = Attempt().bHosting;
+        Heading(bHosting ? TEXT("OPENING THE GATE") : TEXT("RIDING OVER"), bHosting ? FieldName : FormatCode(Target));
+        const int32 Step = bHosting ? 0 : Feature->JoinStep();
+        const TCHAR* Steps[] = {bHosting ? TEXT("STAMPING THE PERMIT") : TEXT("KNOCKING ON THE GATE"),
+                                bHosting ? TEXT("UNLATCHING THE GATE") : TEXT("CHECKING YOUR PAPERWORK"),
+                                bHosting ? TEXT("WALKING IN") : TEXT("WALKING IN")};
+        for (int I = 0; I < 3; ++I)
+        {
+            const float Y = 250 + I * 70;
+            const FLinearColor Ink = I < Step ? Lime : I == Step ? FLinearColor::White : FLinearColor(1, 1, 1, .32f);
+            if (I < Step)
+                Box(59, Y + 20, 16, 16, Lime);
+            else if (I == Step)
+                Box(59, Y + 20, 16, 16, bBlink ? FLinearColor::White : FLinearColor(1, 1, 1, .5f));
+            else
+                Outline(59, Y + 20, 16, 16, 2, Ink);
+            Label(95, Y, 30, FString(Steps[I]) + (I == Step ? TEXT("...") : TEXT("")), Ink);
+        }
+        const FString Status = FFieldRides::Get().StatusNow();
+        if (!Status.IsEmpty())
+            Label(57, 480, 19, Status, Dim);
+        Keys(TEXT("[ ESC ]    CANCEL"));
+        break;
     }
-    if (Page == EPage::Controls)
+    case EPage::Failed:
+        Heading(FailCopy.Heading);
+        Para(Para(170, 24, FailCopy.Line), 22, FailCopy.Detail, Dim);
+        Keys(TEXT("[ ESC ]    BACK"));
+        break;
+    case EPage::Herd:
+        Heading(TEXT("THE HERD"), IsHost() ? TEXT("THE FIELD KEEPS GOING. PICK A HORSE AND PRESS ENTER TO SEND IT HOME.")
+                                           : TEXT("THE FIELD KEEPS GOING. EVERYONE HERE, AND HOW FAR AWAY THEY ARE."));
+        Keys(TEXT("[ TAB ]    CLOSE        [ ESC ]    BACK"));
+        break;
+    case EPage::Invite:
     {
-        int I = 0;
-        for (const TCHAR *Line : {TEXT("W    MOVE FORWARD"), TEXT("A / D    STEER"), TEXT("S    BRAKE"),
-                                  TEXT("1 / 2    WALK / TROT"), TEXT("3 / 4    CANTER / GALLOP"), TEXT("SPACE    JUMP")})
-            Label(57, 245 + I++ * 63, 26, Line);
+        Heading(TEXT("INVITE FRIENDS"));
+        // The code is the whole invite. A long address shrinks to stay clear of the horse.
+        const float Size = bInviteCode ? 112 : FMath::Min(80.f, 80.f * 560 / FMath::Max(1.f, Width(80, InviteText)));
+        Label(52, bInviteCode ? 196 : 206, Size, bInviteCode ? FormatCode(InviteText) : InviteText, Lime);
+        Para(Para(360, 21,
+                  bInviteCode ? TEXT("FRIENDS PICK JOIN FRIENDS AND TYPE THIS IN.")
+                              : TEXT("FRIENDS ON YOUR NETWORK PICK JOIN FRIENDS AND TYPE THIS IN.")),
+             21,
+             bInviteCode ? TEXT("SPACES AND DASHES DO NOT MATTER. NEITHER DOES SHOUTING.")
+                         : TEXT("FROM FURTHER AWAY THEY NEED A FORWARDED PORT OR A VPN."),
+             Dim);
+        if (IsHost())
+        {
+            const int32 Friends = FMath::Max(0, TrailMenu::Herd(*Player->GetWorld()).Num() - 1);
+            Box(57, 712, 9, 9, Lime);
+            Label(76, 698, 21,
+                  Friends == 0   ? FString(TEXT("WAITING FOR FRIENDS"))
+                  : Friends == 1 ? FString(TEXT("1 FRIEND JOINED"))
+                                 : FString::Printf(TEXT("%d FRIENDS JOINED"), Friends));
+        }
+        Label(57, 740, 21, Message, Lime);
+        Keys(TEXT("[ ESC ]    BACK"));
+        break;
     }
-    if (Page == EPage::Friends && State)
+    case EPage::Leave:
     {
-        int I = 0;
-        for (const auto &Rider : State->PlayerArray)
-            if (Rider && I < 9)
-                Label(57, 235 + I++ * 48, 22, Rider->GetPlayerName().Left(30),
-                      Rider == Player->PlayerState ? Lime : FLinearColor::White);
+        const int32 Others = FMath::Max(0, TrailMenu::Herd(*Player->GetWorld()).Num() - 1);
+        Heading(IsHost() ? TEXT("CLOSE YOUR FIELD?") : TEXT("LEAVE THE FIELD?"));
+        Label(57, 200, 24,
+              !IsHost()    ? FString(TEXT("YOUR HORSE TROTS OFF THROUGH THE GATE."))
+              : Others > 0 ? FString::Printf(TEXT("%d %s WILL BE SENT HOME."), Others, Others > 1 ? TEXT("HORSES") : TEXT("HORSE"))
+                           : FString(TEXT("NOBODY ELSE IS HERE.")));
+        Label(57, 246, 24, IsHost() ? TEXT("THE FIELD GOES WITH YOU.") : TEXT("THE OTHERS KEEP RIDING."), Dim);
+        Keys(TEXT("[ ESC ]    STAY"));
+        break;
     }
+    case EPage::SendHome:
+        Heading(FString::Printf(TEXT("SEND %s HOME?"), *Kick.Name));
+        Label(57, 200, 24, TEXT("THEY CAN RIDE BACK LATER."));
+        Label(57, 246, 24, TEXT("A NUDGE, NOT A BAN. THE OFFICE WILL NOT ASK WHY."), Dim);
+        Keys(TEXT("[ ESC ]    STAY"));
+        break;
+    case EPage::Settings:
+        Heading(TEXT("SETTINGS"));
+        Keys(TEXT("[ LEFT / RIGHT ]    CHANGE        [ ESC ]    BACK"));
+        break;
+    case EPage::Controls:
+    {
+        Heading(TEXT("CONTROLS"));
+        TArray<const TCHAR*> Lines = {TEXT("W    MOVE FORWARD"), TEXT("A / D    STEER"), TEXT("S    BRAKE"),
+                                      TEXT("1 / 2    WALK / TROT"), TEXT("3 / 4    CANTER / GALLOP"),
+                                      TEXT("SPACE    JUMP")};
+        if (Feature->InField())
+            Lines.Append({TEXT("TAB    HERD"), TEXT("I    INVITE")});
+        const float Step = Lines.Num() > 6 ? 54 : 63;
+        for (int I = 0; I < Lines.Num(); ++I)
+            Label(57, 245 + I * Step, 26, Lines[I], I >= 6 ? Lime : FLinearColor::White);
+        Keys(TEXT("[ ESC ]    BACK"));
+        break;
+    }
+    }
+
+    const TArray<FSlot> Placed = Slots();
     for (int I = 0; I < Rows.Num(); ++I)
     {
-        const float Y = FirstRow() + I * Step;
-        FString Text = Rows[I];
-        if (Page == EPage::Join && I == 0)
-            Text = Address + (Selected == 0 ? TEXT("|") : TEXT(""));
-        if (Page == EPage::Settings)
+        const FRow& R = Rows[I];
+        const FSlot& At = Placed[I];
+        const bool bOn = I == Selected;
+        const FLinearColor Ink = bOn ? FLinearColor::Black : FLinearColor::White;
+        if (bOn)
         {
-            auto *Settings = UGameUserSettings::GetGameUserSettings();
-            if (I == 0)
-                Text = Settings->IsVSyncEnabled() ? TEXT("VSYNC     ON") : TEXT("VSYNC     OFF");
-            if (I == 2)
-                Text = Riding::ReducedMotion() ? TEXT("REDUCED MOTION     ON") : TEXT("REDUCED MOTION     OFF");
-            if (I == 1)
-            {
-                const TCHAR *Levels[] = {TEXT("LOW"), TEXT("MEDIUM"), TEXT("HIGH"), TEXT("EPIC"), TEXT("CINEMATIC")};
-                Text = FString(TEXT("SHADOWS     ")) + Levels[FMath::Clamp(Settings->GetShadowQuality(), 0, 4)];
-            }
-        }
-        if (I == Selected)
-        {
-            Box(48, Y, Width - 25, 76, Lime);
+            // The lime bar with its cut corner: the right edge drops to two thirds, then cuts back 25.
+            Box(48, At.Y, At.W - 25, At.H, Lime);
             for (int J = 0; J < 25; ++J)
-                Box(48 + Width - 25 + J, Y, 1, 76 - J, Lime);
-            if (Page == EPage::Title || Page == EPage::Session)
+                Box(48 + At.W - 25 + J, At.Y, 1, At.H * (1 - .34f * (J + 1) / 25), Lime);
+            if (R.Kind == EKind::Big)
                 for (int J = 0; J < 24; ++J)
-                    Box(48 + Width - 65 + J, Y + 22 + J * .66f, 1, 32 - J * 1.32f, FLinearColor::Black);
+                    Box(48 + At.W - 65 + J, At.Y + At.H * .29f + J * .66f, 1, At.H * .42f - J * 1.32f,
+                        FLinearColor::Black);
         }
-        Label(75, Y + 9, Page == EPage::Join || Page == EPage::Settings ? 23 : 32, Text,
-              I == Selected ? FLinearColor::Black : FLinearColor::White);
+        switch (R.Kind)
+        {
+        case EKind::Big:
+        {
+            const float Size = Compact() ? 28 : 32;
+            Label(75, At.Y + Centre(At.H, Size), Size, R.Id, Ink);
+            break;
+        }
+        case EKind::Act:
+            Label(75, At.Y + Centre(At.H, 27), 27, R.Id, Ink);
+            break;
+        case EKind::Input:
+        {
+            const FString Placeholder = FFieldRides::Get().Online() ? TEXT("H7K 3QX") : TEXT("192.168.1.20:7777");
+            const bool bEmpty = Typed.IsEmpty();
+            Label(75, At.Y + Centre(At.H, 36), 36, bEmpty ? Placeholder : Typed,
+                  bEmpty ? FLinearColor(Ink.R, Ink.G, Ink.B, .4f) : Ink);
+            if (bOn && bBlink)
+                Box(77 + (bEmpty ? 0 : Width(36, Typed)), At.Y + 14, 3, At.H - 28, Ink);
+            break;
+        }
+        case EKind::Field:
+        {
+            Label(75, At.Y + Centre(At.H, 17), 17, R.Id, bOn ? FLinearColor::Black : Dim);
+            const bool bName = R.Id == TEXT("FIELD NAME");
+            FString Value = RowText(R);
+            if (bOn && !bName)
+                Value = FString(TEXT("<  ")) + Value + TEXT("  >");
+            Label(285, At.Y + Centre(At.H, 23), 23, Value, Ink);
+            if (bName && bOn && bBlink)
+                Box(287 + Width(23, Value), At.Y + 11, 3, At.H - 22, Ink);
+            break;
+        }
+        case EKind::Entry:
+        {
+            if (!Herd.IsValidIndex(R.Rider))
+                break;
+            const FRider& Who = Herd[R.Rider];
+            const FLinearColor Edge = bOn ? FLinearColor::Black : FLinearColor(1, 1, 1, .85f);
+            Box(75, At.Y + 16, 26, 26, Edge);
+            Box(78, At.Y + 19, 20, 20, FLinearColor(Who.Coat.R, Who.Coat.G, Who.Coat.B, 1), 2);
+            Label(119, At.Y + Centre(At.H, 28), 28, Who.Name, Ink);
+            float X = 119 + Width(28, Who.Name) + 16;
+            auto Tag = [&](const FString& Text)
+            {
+                const float W = Width(16, Text) + 20;
+                Outline(X, At.Y + 16, W, 27, 2, bOn ? FLinearColor::Black : FLinearColor(1, 1, 1, .85f));
+                Label(X + 10, At.Y + 16 + Centre(27, 16), 16, Text, Ink);
+                X += W + 10;
+            };
+            if (Who.bYou)
+                Tag(TEXT("YOU"));
+            if (Who.bHost)
+                Tag(TEXT("HOST"));
+            if (bOn && IsHost() && !Who.bYou)
+            {
+                const FString Pill = TEXT("[ENTER]  SEND HOME");
+                const float W = Width(16, Pill) + 20;
+                Box(X, At.Y + 16, W, 27, FLinearColor::Black, 2);
+                Label(X + 10, At.Y + 16 + Centre(27, 16), 16, Pill, Lime);
+            }
+            FString Meta = Who.Title;
+            if (!(Who.bHost && Who.bYou) && !(Who.bHost && Player->GetNetMode() == NM_ListenServer))
+                Meta += (Meta.IsEmpty() ? TEXT("") : TEXT("      ")) + FString::Printf(TEXT("%d MS"), Who.Ping);
+            Label(48 + At.W - 40 - Width(19, Meta), At.Y + Centre(At.H, 19), 19, Meta,
+                  bOn ? FLinearColor::Black : FLinearColor(1, 1, 1, .7f));
+            break;
+        }
+        }
     }
     return Layer + 2;
 }
+
+// The riding HUD: the herd count, short notices and, for a new host, the gate chip.
+class STrailHud final : public SLeafWidget
+{
+  public:
+    SLATE_BEGIN_ARGS(STrailHud)
+    {
+    }
+    SLATE_END_ARGS()
+    void Construct(const FArguments&, UTrailMenuFeature* Owner)
+    {
+        Feature = Owner;
+        SetVisibility(EVisibility::HitTestInvisible);
+        Font = MakeShared<FStandaloneCompositeFont>(NAME_None,
+                                                    FPaths::ProjectContentDir() / TEXT("Features/TrailMenu/Anton.ttf"),
+                                                    EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+    }
+    FVector2D ComputeDesiredSize(float) const override
+    {
+        return FVector2D(1600, 900);
+    }
+    int32 OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer,
+                  const FWidgetStyle&, bool) const override
+    {
+        using namespace TrailMenu;
+        const UTrailMenuFeature* Owner = Feature.Get();
+        if (!Owner || !Owner->InField() || Owner->IsMenuOpen())
+            return Layer;
+        const float S = FMath::Min(G.GetLocalSize().X / 1250.f, G.GetLocalSize().Y / 900.f);
+        if (S <= 0)
+            return Layer;
+        const float Wide = G.GetLocalSize().X / S;
+        const double Now = FPlatformTime::Seconds();
+        auto Geo = [&](float X, float Y, float W, float H)
+        { return G.ToPaintGeometry(FVector2f(W * S, H * S), FSlateLayoutTransform(FVector2f(X * S, Y * S))); };
+        auto Box = [&](float X, float Y, float W, float H, FLinearColor Color)
+        {
+            FSlateDrawElement::MakeBox(Out, Layer, Geo(X, Y, W, H), FCoreStyle::Get().GetBrush("WhiteBrush"),
+                                       ESlateDrawEffect::None, Color);
+        };
+        auto Label = [&](float X, float Y, float Size, const FString& Value, FLinearColor Color)
+        {
+            FSlateDrawElement::MakeText(Out, Layer + 1, Geo(X, Y, 1400, 120), Value, FSlateFontInfo(Font, Size * S),
+                                        ESlateDrawEffect::None, Color);
+        };
+        const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+        auto Width = [&](float Size, const FString& Value)
+        { return Measure->Measure(Value, FSlateFontInfo(Font, Size)).X; };
+
+        // The count sits in the corner the menu's count uses, small enough to forget.
+        const AGameStateBase* State = Owner->GetWorld()->GetGameState();
+        const FString Count = FString::Printf(TEXT("%d IN THE FIELD"), State ? State->PlayerArray.Num() : 1);
+        Box(40, 30, Width(20, Count) + 58, 42, Panel);
+        Box(56, 46, 10, 10, Lime);
+        Label(78, 33, 20, Count, FLinearColor::White);
+
+        int Row = 0;
+        for (const FNotice& N : Owner->Notices())
+        {
+            const float Age = float(Now - N.Shown);
+            const float A = FMath::Clamp(float(NoticeLife - Age) / .4f, 0.f, 1.f) * FMath::Clamp(Age / .15f, 0.f, 1.f);
+            const float Y = 80 + Row++ * 52;
+            const float W = Width(21, N.Text) + 62;
+            Box(40, Y, W, 44, FLinearColor(Panel.R, Panel.G, Panel.B, Panel.A * A));
+            Box(58, Y + 17, 10, 10, FLinearColor(Lime.R, Lime.G, Lime.B, A));
+            Label(82, Y + 3, 21, N.Text, FLinearColor(1, 1, 1, A));
+        }
+
+        if (Now < Owner->ChipUntil())
+        {
+            bool bCode = false;
+            const FString Invite = Owner->InviteText(bCode);
+            const FString Lead = TEXT("FIELD OPEN     "), Gate = (bCode ? FormatCode(Invite) : Invite) + TEXT("     "),
+                          Hint = TEXT("[I]  INVITE");
+            const float A = FMath::Clamp(float(Owner->ChipUntil() - Now) / .4f, 0.f, 1.f);
+            const float W = Width(21, Lead) + Width(21, Gate) + Width(21, Hint) + 44;
+            const float X = Wide - 40 - W;
+            Box(X, 30, W, 46, FLinearColor(Panel.R, Panel.G, Panel.B, Panel.A * A));
+            Label(X + 22, 34, 21, Lead, FLinearColor(1, 1, 1, A));
+            Label(X + 22 + Width(21, Lead), 34, 21, Gate, FLinearColor(Lime.R, Lime.G, Lime.B, A));
+            Label(X + 22 + Width(21, Lead) + Width(21, Gate), 34, 21, Hint, FLinearColor(1, 1, 1, .62f * A));
+        }
+        return Layer + 1;
+    }
+
+  private:
+    TWeakObjectPtr<UTrailMenuFeature> Feature;
+    TSharedPtr<FStandaloneCompositeFont> Font;
+};
 
 UTrailMenuFeature::UTrailMenuFeature()
 {
     bEnabledByDefault = true;
 }
 
-void UTrailMenuFeature::OnWorldBeginPlay(UWorld &World)
+void UTrailMenuFeature::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
-    if (World.GetNetMode() != NM_DedicatedServer && FApp::CanEverRender() && World.WorldType == EWorldType::Game)
+    const ENetMode Mode = World.GetNetMode();
+    if (World.WorldType != EWorldType::Game)
+        return;
+    if (Mode == NM_ListenServer || Mode == NM_DedicatedServer)
+    {
+        FString Options;
+        for (const FString& Op : World.URL.Op)
+            Options += TEXT("?") + Op;
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        if (auto* Field = World.SpawnActor<ATrailField>(Params))
+            Field->FieldName = TrailMenu::FieldNameFrom(Options, World.GetMapName());
+    }
+    if (Mode == NM_DedicatedServer)
+        return;
+    if (Mode != NM_Standalone)
+    {
+        // A fresh field. Whatever happened before stays behind.
+        TrailMenu::LastExit() = {};
+        TrailMenu::Attempt() = {};
+    }
+    GEngine->OnNetworkFailure().AddUObject(this, &UTrailMenuFeature::OnNetworkFailure);
+    World.GetTimerManager().SetTimer(WatchTimer, this, &UTrailMenuFeature::Watch, .25f, true);
+    if (FApp::CanEverRender())
         World.GetTimerManager().SetTimer(Retry, this, &UTrailMenuFeature::Attach, .1f, true);
 }
 
 void UTrailMenuFeature::Attach()
 {
-    auto *PC = GetWorld()->GetFirstPlayerController();
+    auto* PC = GetWorld()->GetFirstPlayerController();
     if (!PC || !PC->IsLocalController() || !PC->GetPawn() || !PC->InputComponent || !GetWorld()->GetGameViewport())
         return;
     Player = PC;
@@ -435,114 +1206,298 @@ void UTrailMenuFeature::Attach()
     PC->SetInputMode(FInputModeGameOnly());
     GetWorld()->GetTimerManager().ClearTimer(Retry);
     PC->InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &UTrailMenuFeature::Open);
-    GEngine->OnNetworkFailure().AddWeakLambda(this,
-                                              [this](UWorld *World, UNetDriver *, ENetworkFailure::Type, const FString &)
-                                              {
-                                                  if (Menu && Menu->IsTitle() && (!World || World == GetWorld()))
-                                                      Menu->ConnectionFailed();
-                                              });
-#if !UE_BUILD_SHIPPING
-    if (FParse::Param(FCommandLine::Get(), TEXT("TrailMenuReview")))
+    PC->InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &UTrailMenuFeature::OpenHerd);
+    PC->InputComponent->BindKey(EKeys::I, IE_Pressed, this, &UTrailMenuFeature::OpenInvite);
+    if (InField())
     {
-        FTimerHandle Review;
-        GetWorld()->GetTimerManager().SetTimer(
-            Review,
-            FTimerDelegate::CreateWeakLambda(
-                this,
-                [this, Step = 0]() mutable
-                {
-                    switch (Step++)
-                    {
-                    case 0:
-                        if (!Menu)
-                            Open();
-                        break;
-                    case 1:
-                        FScreenshotRequest::RequestScreenshot(TEXT("TrailStart"), true, true);
-                        break;
-                    case 2:
-                        if (Menu)
-                        {
-                            auto KeepAlive = Menu;
-                            KeepAlive->Activate();
-                        }
-                        break;
-                    case 3:
-                        Open();
-                        break;
-                    case 4:
-                        FScreenshotRequest::RequestScreenshot(TEXT("TrailEscape"), true, true);
-                        break;
-                    case 5:
-                        if (Menu)
-                            Menu->Show(TrailMenu::EPage::Controls);
-                        break;
-                    case 6:
-                        FScreenshotRequest::RequestScreenshot(TEXT("TrailControls"), true, true);
-                        break;
-                    case 7:
-                        if (Menu)
-                            Menu->Show(TrailMenu::EPage::Settings);
-                        break;
-                    case 8:
-                        FScreenshotRequest::RequestScreenshot(TEXT("TrailSettings"), true, true);
-                        break;
-                    case 9:
-                        if (!CanReincarnate())
-                            Step = 15;
-                        else if (Menu)
-                            Reincarnate(true);
-                        break;
-                    case 11:
-                        FScreenshotRequest::RequestScreenshot(TEXT("RebirthOffice"), true, true);
-                        break;
-                    case 12:
-                        if (auto *Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>(); Styles && Styles->GetOffice())
-                            Styles->GetOffice()->SurpriseMe();
-                        break;
-                    case 13:
-                        FScreenshotRequest::RequestScreenshot(TEXT("RebirthOfficeSurprise"), true, true);
-                        break;
-                    case 14:
-                        // Back out, so the review leaves the player's saved look alone.
-                        if (auto *Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>(); Styles && Styles->GetOffice())
-                            Styles->GetOffice()->Cancel();
-                        break;
-                    case 15:
-                        FPlatformMisc::RequestExit(false);
-                        break;
-                    }
-                }),
-            .42f, true, 2.f);
+        HudWidget = SNew(STrailHud, this);
+        GetWorld()->GetGameViewport()->AddViewportWidgetContent(HudWidget.ToSharedRef(), 50);
     }
+    if (IsHost())
+    {
+        bool bCanBindAll = false;
+        const TSharedRef<FInternetAddr> Local =
+            ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->GetLocalHostAddr(*GLog, bCanBindAll);
+        LanAddress = FString::Printf(TEXT("%s:%d"), Local->IsValid() ? *Local->ToString(false) : TEXT("127.0.0.1"),
+                                     GetWorld()->URL.Port);
+        Chip = FPlatformTime::Seconds() + TrailMenu::ChipLife;
+        UE_LOG(LogTemp, Display, TEXT("TrailMenu hosting %s at %s"), *FieldName(), *LanAddress);
+    }
+#if !UE_BUILD_SHIPPING
+    if (TrailMenu::Flag(TEXT("TrailMenuReview")))
+        RunReview();
 #endif
     if (GetWorld()->GetNetMode() == NM_Standalone && GetWorld()->GetMapName() == TEXT("PineTrail"))
     {
-        APawn *Horse = PC->GetPawn();
+        APawn* Horse = PC->GetPawn();
         Horse->SetActorRotation(FRotator(0, -130, 0));
         const FVector Origin = Horse->GetActorLocation() + FVector(-415, 0, 45);
-        auto *Camera = GetWorld()->SpawnActor<ACameraActor>(Origin, FRotator(-3, -17, 0));
+        auto* Camera = GetWorld()->SpawnActor<ACameraActor>(Origin, FRotator(-3, -17, 0));
         Camera->GetCameraComponent()->SetFieldOfView(76);
         TitleCamera = Camera;
         PC->SetViewTarget(Camera);
-        Open();
+        OpenAt(TrailMenu::EPage::Title);
+        // A join that failed on the way out reloads the title. Say why.
+        auto& A = TrailMenu::Attempt();
+        if (A.Failure != TrailMenu::EFailure::None && FPlatformTime::Seconds() - A.When < 15 && Menu)
+        {
+            Menu->SetTarget(A.Target);
+            Menu->Failed(A.Failure, A.Status);
+        }
+        A.Failure = TrailMenu::EFailure::None;
     }
 #if !UE_BUILD_SHIPPING
-    if (FParse::Param(FCommandLine::Get(), TEXT("TrailMenuJoinProbe")))
+    if (TrailMenu::Flag(TEXT("TrailMenuJoinProbe")))
         RunJoinProbe();
 #endif
 }
 
-void UTrailMenuFeature::Open()
+void UTrailMenuFeature::Watch()
+{
+    UWorld* World = GetWorld();
+    const double Now = FPlatformTime::Seconds();
+    Hud.RemoveAll([Now](const TrailMenu::FNotice& N) { return Now - N.Shown > TrailMenu::NoticeLife; });
+    if (!World || World->GetNetMode() == NM_Standalone)
+        return;
+    ATrailField* Field = ATrailField::Find(World);
+    const APlayerController* Local = World->GetFirstPlayerController();
+    if (!Field || !Local || !Local->PlayerState)
+        return;
+    if (World->GetNetMode() == NM_ListenServer && Field->HostId == INDEX_NONE)
+    {
+        Field->HostId = Local->PlayerState->GetPlayerId();
+        Field->ForceNetUpdate();
+    }
+    for (const TrailMenu::FRider& R : TrailMenu::Herd(*World))
+        if (R.bHost)
+            HostName = R.Name;
+    TArray<FString> News;
+    Herd.Update(*World, News);
+    for (const FString& N : News)
+        Notice(N);
+    if (World->GetNetMode() != NM_Client)
+        return;
+    auto& Exit = TrailMenu::LastExit();
+    if (Exit.Kind != TrailMenu::EExit::None)
+        return;
+    if (Field->SentHome.Contains(Local->PlayerState->GetPlayerId()))
+        Exit = {TrailMenu::EExit::SentHome, Field->FieldName, HostName, TrailMenu::Joined()};
+    else if (Field->bClosing)
+        Exit = {TrailMenu::EExit::HostClosed, Field->FieldName, HostName, FString()};
+    if (Exit.Kind != TrailMenu::EExit::None)
+        UE_LOG(LogTemp, Display, TEXT("TrailMenu exit: %s"), *TrailMenu::ExitLine(Exit));
+}
+
+void UTrailMenuFeature::Notice(const FString& Text)
+{
+    Hud.Add({Text, FPlatformTime::Seconds()});
+    while (Hud.Num() > 4)
+        Hud.RemoveAt(0);
+    UE_LOG(LogTemp, Display, TEXT("TrailMenu notice: %s"), *Text);
+}
+
+void UTrailMenuFeature::OnNetworkFailure(UWorld* World, UNetDriver* Driver, ENetworkFailure::Type Type,
+                                         const FString& Error)
+{
+    UWorld* Mine = GetWorld();
+    if (!Mine || (World && World != Mine))
+        return;
+    auto& A = TrailMenu::Attempt();
+    const bool bPending = Driver && Driver->NetDriverName == NAME_PendingNetDriver;
+    if (Mine->GetNetMode() == NM_Client && !bPending)
+    {
+        auto& Exit = TrailMenu::LastExit();
+        if (Exit.Kind == TrailMenu::EExit::None)
+        {
+            Exit = {TrailMenu::EExit::Lost, FieldName(), HostName, TrailMenu::Joined()};
+            UE_LOG(LogTemp, Display, TEXT("TrailMenu exit: %s"), *TrailMenu::ExitLine(Exit));
+        }
+        return;
+    }
+    if (Mine->GetNetMode() == NM_Standalone && A.bActive && A.Failure == TrailMenu::EFailure::None)
+    {
+        // The first failure is the specific one. A generic one follows it.
+        A.Failure = TrailMenu::ClassifyFailure(Type, Error);
+        A.When = FPlatformTime::Seconds();
+        A.bActive = false;
+        UE_LOG(LogTemp, Display, TEXT("TrailMenu join failed: %s (%s)"), ENetworkFailure::ToString(Type), *Error);
+    }
+}
+
+void UTrailMenuFeature::Fail(TrailMenu::EFailure Failure, const FString& Status)
+{
+    auto& A = TrailMenu::Attempt();
+    A.bActive = false;
+    A.Failure = Failure;
+    A.Status = Status;
+    A.When = FPlatformTime::Seconds();
+}
+
+bool UTrailMenuFeature::InField() const
+{
+    return GetWorld() && (GetWorld()->GetNetMode() == NM_Client || GetWorld()->GetNetMode() == NM_ListenServer);
+}
+
+bool UTrailMenuFeature::IsHost() const
+{
+    return GetWorld() && GetWorld()->GetNetMode() == NM_ListenServer;
+}
+
+bool UTrailMenuFeature::IsMenuOpen() const
+{
+    return Menu.IsValid();
+}
+
+FString UTrailMenuFeature::FieldName() const
+{
+    if (const ATrailField* Field = ATrailField::Find(GetWorld()); Field && !Field->FieldName.IsEmpty())
+        return Field->FieldName;
+    return TrailMenu::FieldNameFrom(FString(), GetWorld() ? GetWorld()->GetMapName() : FString());
+}
+
+FString UTrailMenuFeature::InviteText(bool& bIsCode) const
+{
+    const FString Code = FFieldRides::Get().CodeNow();
+    bIsCode = !Code.IsEmpty();
+    if (bIsCode)
+        return TrailMenu::NormalizeCode(Code);
+    if (IsHost())
+        return LanAddress;
+    FString Ignored;
+    bIsCode = TrailMenu::ParseTarget(TrailMenu::Joined(), Ignored) == TrailMenu::ETarget::Code;
+    return TrailMenu::Joined();
+}
+
+FString UTrailMenuFeature::SuggestedFieldName() const
+{
+    FString Name;
+    if (Player.IsValid())
+        if (const UHorseLookComponent* Look = UHorseStylesFeature::LookOf(Player->GetPawn()))
+            Name = Look->Displayed().Name;
+    return Name.IsEmpty() ? FString(TEXT("THE BACK FIELD")) : TrailMenu::CleanFieldName(Name + TEXT("'S FIELD"));
+}
+
+void UTrailMenuFeature::OpenField(int32 Place, int32 Horses, const FString& Name)
+{
+    if (!Player.IsValid())
+        return;
+    const FString Options = TrailMenu::FieldOptions(Horses, Name);
+    TrailMenu::Attempt() = {true, true, FString()};
+    JoinStarted = FPlatformTime::Seconds();
+    UE_LOG(LogTemp, Display, TEXT("TrailMenu opening a field: %s"), *Options);
+    if (FFieldRides::Get().Online() && FFieldRides::Get().Host)
+        FFieldRides::Get().Host(Options);
+    else
+        UGameplayStatics::OpenLevel(Player.Get(),
+                                    FName(TrailMenu::Places()[FMath::Clamp(Place, 0, TrailMenu::Places().Num() - 1)].Map),
+                                    true, TEXT("listen?") + Options);
+}
+
+bool UTrailMenuFeature::JoinField(const FString& Target, bool bCode, TrailMenu::EFailure& Failure)
+{
+    if (!Player.IsValid())
+        return false;
+    if (bCode && !(FFieldRides::Get().Online() && FFieldRides::Get().Join))
+    {
+        Failure = TrailMenu::EFailure::NotSetUp;
+        return false;
+    }
+    TrailMenu::Attempt() = {true, false, Target};
+    TrailMenu::Joined() = Target;
+    TrailMenu::LastExit() = {};
+    JoinStarted = FPlatformTime::Seconds();
+    UE_LOG(LogTemp, Display, TEXT("TrailMenu riding over to %s"), *Target);
+    if (bCode)
+        FFieldRides::Get().Join(Target);
+    else
+        Player->ClientTravel(Target, TRAVEL_Absolute);
+    return true;
+}
+
+void UTrailMenuFeature::CancelJoin()
+{
+    auto& A = TrailMenu::Attempt();
+    A.bActive = false;
+    if (FFieldRides::Get().IsBusy() && FFieldRides::Get().Leave)
+        FFieldRides::Get().Leave();
+    if (FWorldContext* Context = GEngine->GetWorldContextFromWorld(GetWorld()))
+    {
+        Context->TravelURL.Empty();
+        if (Context->PendingNetGame)
+            GEngine->CancelPending(GetWorld());
+    }
+}
+
+int32 UTrailMenuFeature::JoinStep() const
+{
+    const FWorldContext* Context = GEngine->GetWorldContextFromWorld(GetWorld());
+    const UPendingNetGame* Pending = Context ? Context->PendingNetGame.Get() : nullptr;
+    if (!Pending)
+        return 0;
+    if (Pending->bSuccessfullyConnected)
+        return 2;
+    const UNetDriver* Driver = Pending->NetDriver;
+    return Driver && Driver->ServerConnection && Driver->ServerConnection->GetConnectionState() == USOCK_Open ? 1 : 0;
+}
+
+void UTrailMenuFeature::LeaveField()
+{
+    ATrailField* Field = ATrailField::Find(GetWorld());
+    if (IsHost() && Field)
+    {
+        const FString Name = FieldName();
+        Field->Close(
+            [Weak = TWeakObjectPtr<UTrailMenuFeature>(this), Name]()
+            {
+                if (!Weak.IsValid())
+                    return;
+                TrailMenu::LastExit() = {TrailMenu::EExit::Closed, Name};
+                Weak->TravelToTitle();
+            });
+        return;
+    }
+    TrailMenu::LastExit() = {TrailMenu::EExit::Left, FieldName(), HostName, TrailMenu::Joined()};
+    TravelToTitle();
+}
+
+void UTrailMenuFeature::TravelToTitle()
+{
+    if (FFieldRides::Get().Online() && FFieldRides::Get().Leave)
+        FFieldRides::Get().Leave();
+    if (Player.IsValid())
+        UGameplayStatics::OpenLevel(Player.Get(), FName(TrailMenu::TitleMap()));
+}
+
+void UTrailMenuFeature::SendHome(APlayerState* Rider)
+{
+    if (ATrailField* Field = ATrailField::Find(GetWorld()); Field && IsHost() && Rider)
+        Field->SendHome(Rider);
+}
+
+void UTrailMenuFeature::OpenAt(TrailMenu::EPage Page)
 {
     if (Menu || !Player.IsValid())
         return;
     Menu = SNew(STrailMenu, this, Player.Get(), TitleCamera.IsValid());
+    if (Page != TrailMenu::EPage::Title && Page != TrailMenu::EPage::Session)
+        Menu->SetEntry(Page);
     GetWorld()->GetGameViewport()->AddViewportWidgetContent(Menu.ToSharedRef(), 100);
     Player->FlushPressedKeys();
     Player->SetShowMouseCursor(true);
     Player->SetInputMode(
         FInputModeUIOnly().SetWidgetToFocus(Menu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
+void UTrailMenuFeature::OpenHerd()
+{
+    if (InField())
+        OpenAt(TrailMenu::EPage::Herd);
+}
+
+void UTrailMenuFeature::OpenInvite()
+{
+    if (InField())
+        OpenAt(TrailMenu::EPage::Invite);
 }
 
 void UTrailMenuFeature::Ride()
@@ -570,7 +1525,7 @@ bool UTrailMenuFeature::CanReincarnate() const
 
 bool UTrailMenuFeature::Restyle(TFunction<void(bool bStamped)> Done)
 {
-    auto *Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>();
+    auto* Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>();
     if (!Styles || !Player.IsValid() || !Menu)
         return false;
     // The office takes the left of the screen. Keep the menu, and anything typed in it, for later.
@@ -593,41 +1548,58 @@ void UTrailMenuFeature::ShowMenu()
 
 void UTrailMenuFeature::FirstLook(TFunction<void()> Then)
 {
-    bool bSkip = UHorseStylesFeature::HasSavedLook();
-#if !UE_BUILD_SHIPPING
     // Scripted runs must not wait on a form.
-    bSkip = bSkip || FParse::Param(FCommandLine::Get(), TEXT("TrailMenuJoinProbe")) ||
-            FParse::Param(FCommandLine::Get(), TEXT("TrailMenuReview"));
-#endif
-    if (bSkip || !Restyle([this, Then](bool bStamped) {
-            ShowMenu();
-            if (bStamped)
-                Then();
-        }))
+    const bool bSkip = UHorseStylesFeature::HasSavedLook() || TrailMenu::Flag(TEXT("TrailMenuJoinProbe")) ||
+                       TrailMenu::Flag(TEXT("TrailMenuReview"));
+    if (bSkip || !Restyle(
+                     [this, Then](bool bStamped)
+                     {
+                         ShowMenu();
+                         if (bStamped)
+                             Then();
+                     }))
         Then();
 }
 
 void UTrailMenuFeature::Reincarnate(bool bBackToMenu)
 {
-    Restyle([this, bBackToMenu](bool) {
-        if (bBackToMenu)
-            ShowMenu();
-        else
-            Ride();
-    });
+    Restyle(
+        [this, bBackToMenu](bool)
+        {
+            if (bBackToMenu)
+                ShowMenu();
+            else
+                Ride();
+        });
 }
 
 void UTrailMenuFeature::Deinitialize()
 {
     if (GEngine)
         GEngine->OnNetworkFailure().RemoveAll(this);
-    if (Menu && GetWorld()->GetGameViewport())
-        GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Menu.ToSharedRef());
+    if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+    {
+        if (Menu)
+            Viewport->RemoveViewportWidgetContent(Menu.ToSharedRef());
+        if (HudWidget)
+            Viewport->RemoveViewportWidgetContent(HudWidget.ToSharedRef());
+    }
     Menu.Reset();
+    HudWidget.Reset();
     Super::Deinitialize();
 }
 
 #if !UE_BUILD_SHIPPING
+namespace
+{
+void PressKey(FKey K)
+{
+    FKeyEvent E(K, FModifierKeysState(), 0, false, 0, 0);
+    FSlateApplication::Get().ProcessKeyDownEvent(E);
+    FSlateApplication::Get().ProcessKeyUpEvent(E);
+}
+} // namespace
+
 void UTrailMenuFeature::RunJoinProbe()
 {
     // A fresh subsystem is created on every travel. Advance only after possession.
@@ -639,13 +1611,7 @@ void UTrailMenuFeature::RunJoinProbe()
             this,
             [this, Frame = 0]() mutable
             {
-                auto Key = [](FKey K)
-                {
-                    FKeyEvent E(K, FModifierKeysState(), 0, false, 0, 0);
-                    FSlateApplication::Get().ProcessKeyDownEvent(E);
-                    FSlateApplication::Get().ProcessKeyUpEvent(E);
-                };
-                if (++Frame == 16)
+                if (++Frame == 24)
                 {
                     UE_LOG(LogTemp, Error, TEXT("TrailMenuJoinProbe FAIL at stage %d"), Stage);
                     FPlatformMisc::RequestExit(false);
@@ -653,20 +1619,22 @@ void UTrailMenuFeature::RunJoinProbe()
                 }
                 if (Stage == 0 && Menu && Menu->IsTitle())
                 {
-                    Key(EKeys::Down);
-                    Key(EKeys::Enter);
-                    Key(EKeys::Enter); // reject the empty address
+                    // JOIN FRIENDS is the third title row.
+                    PressKey(EKeys::Down);
+                    PressKey(EKeys::Down);
+                    PressKey(EKeys::Enter);
+                    PressKey(EKeys::Enter); // reject the empty address
                     if (!Menu || !Menu->RejectedAddress())
                         return;
                     for (TCHAR C : FString(TEXT("127.0.0.1:19846")))
                         FSlateApplication::Get().ProcessKeyCharEvent(FCharacterEvent(C, FModifierKeysState(), 0, false));
                     ++Stage;
-                    Key(EKeys::Enter);
+                    PressKey(EKeys::Enter);
                 }
                 else if (Stage == 1 && GetWorld()->GetNetMode() == NM_Client && !Menu)
                 {
                     ++Stage;
-                    Key(EKeys::Escape);
+                    PressKey(EKeys::Escape);
                 }
                 else if (Stage == 2 && Menu && !Menu->IsTitle())
                 {
@@ -675,31 +1643,309 @@ void UTrailMenuFeature::RunJoinProbe()
                 }
                 else if (Stage == 3 && Menu)
                 {
-                    // LEAVE GAME is the last row.
-                    Key(EKeys::Up);
+                    // LEAVE THE FIELD is the last row. Its confirmation starts on STAY.
+                    PressKey(EKeys::Up);
+                    PressKey(EKeys::Enter);
+                    if (!Menu || Menu->GetPage() != TrailMenu::EPage::Leave)
+                        return;
+                    PressKey(EKeys::Up);
                     ++Stage;
-                    Key(EKeys::Enter);
+                    PressKey(EKeys::Enter);
                 }
                 else if (Stage == 4 && Menu && Menu->IsTitle() && GetWorld()->GetNetMode() == NM_Standalone)
                 {
-                    UE_LOG(LogTemp, Display, TEXT("TrailMenuJoinProbe PASS: joined, opened the session menu and left"));
+                    const FString Why = TrailMenu::ExitLine(TrailMenu::LastExit());
+                    if (!Why.StartsWith(TEXT("YOU LEFT")) || !TrailMenu::CanRideBack(TrailMenu::LastExit()))
+                    {
+                        UE_LOG(LogTemp, Error, TEXT("TrailMenuJoinProbe FAIL: the title said '%s'"), *Why);
+                    }
+                    else
+                    {
+                        UE_LOG(LogTemp, Display,
+                               TEXT("TrailMenuJoinProbe PASS: joined, opened the session menu and left ('%s')"), *Why);
+                    }
                     FPlatformMisc::RequestExit(false);
                 }
             }),
         .6f, true, 1.2f);
 }
-#endif
 
-#if WITH_DEV_AUTOMATION_TESTS
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTrailAddressTest, "HorseGame.TrailMenu.Address",
-                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-bool FTrailAddressTest::RunTest(const FString &)
+void UTrailMenuFeature::RunReview()
 {
-    for (const TCHAR *Value : {TEXT("127.0.0.1"), TEXT("192.168.1.4:7777")})
-        TestTrue(Value, TrailMenu::ValidAddress(Value));
-    for (const TCHAR *Value : {TEXT(""), TEXT("1..2.3"), TEXT("256.0.0.1"), TEXT("127.0.0.1:0"), TEXT("127.0.0.1:65536"),
-                               TEXT("127.0.0.1?listen")})
-        TestFalse(Value, TrailMenu::ValidAddress(Value));
-    return true;
+    // One scripted pass over every page, carried across the travel into a hosted field. Each world
+    // gets a fresh subsystem; the step lives in a static.
+    using TrailMenu::EPage;
+    static int Step = 0;
+    static double Waited = 0;
+    FTimerHandle Review;
+    GetWorld()->GetTimerManager().SetTimer(
+        Review,
+        FTimerDelegate::CreateWeakLambda(
+            this,
+            [this]()
+            {
+                auto Shot = [](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(Name, true, true); };
+                auto Page = [this](EPage P)
+                {
+                    if (!Menu)
+                        OpenAt(P);
+                    else
+                        Menu->Show(P);
+                };
+                const int Now = Step++;
+                switch (Now)
+                {
+                // Over the title.
+                case 0:
+                    break;
+                case 1:
+                    Shot(TEXT("TrailStart"));
+                    break;
+                case 2:
+                    TrailMenu::LastExit() = {TrailMenu::EExit::Lost, TEXT("SAMI'S FIELD"), TEXT("SAMI"),
+                                             TEXT("192.168.1.20:7777")};
+                    Page(EPage::Title);
+                    break;
+                case 3:
+                    Shot(TEXT("TrailTitleRideBack"));
+                    break;
+                case 4:
+                    TrailMenu::LastExit() = {TrailMenu::EExit::SentHome, TEXT("SAMI'S FIELD"), TEXT("SAMI")};
+                    break;
+                case 5:
+                    Shot(TEXT("TrailTitleSentHome"));
+                    break;
+                case 6:
+                    TrailMenu::LastExit() = {};
+                    Page(EPage::Join);
+                    Menu->Type(TEXT("192.168.1.20:7777"), true);
+                    Menu->SetTarget(TEXT("192.168.1.20:7777"));
+                    break;
+                case 7:
+                    Shot(TEXT("TrailJoin"));
+                    break;
+                case 8:
+                    Menu->Failed(TrailMenu::EFailure::Full, FString());
+                    break;
+                case 9:
+                    Shot(TEXT("TrailFailFull"));
+                    break;
+                case 10:
+                    Menu->Failed(TrailMenu::EFailure::OldClient, FString());
+                    break;
+                case 11:
+                    Shot(TEXT("TrailFailVersion"));
+                    break;
+                case 12:
+                    Menu->Failed(TrailMenu::EFailure::NobodyCame, FString());
+                    break;
+                case 13:
+                    Shot(TEXT("TrailFailNobody"));
+                    break;
+                case 14:
+                    Menu->SetTarget(TEXT("H7K3QX"));
+                    Menu->Failed(TrailMenu::EFailure::NotSetUp, FString());
+                    break;
+                case 15:
+                    Shot(TEXT("TrailFailNotSetUp"));
+                    break;
+                case 16:
+                    // A documentation address: nobody answers, so the page stays on its first step.
+                    Page(EPage::Join);
+                    Menu->Type(TEXT("192.0.2.1:7777"), true);
+                    PressKey(EKeys::Enter);
+                    break;
+                case 17:
+                    Shot(TEXT("TrailRidingOver"));
+                    break;
+                case 18:
+                    CancelJoin();
+                    Page(EPage::Settings);
+                    break;
+                case 19:
+                    Shot(TEXT("TrailSettings"));
+                    break;
+                case 20:
+                    Page(EPage::Open);
+                    break;
+                case 21:
+                    Shot(TEXT("TrailOpenField"));
+                    break;
+                case 22:
+                    Menu->Select(TEXT("FIELD NAME"));
+                    break;
+                case 23:
+                    Shot(TEXT("TrailOpenFieldName"));
+                    break;
+                case 24:
+                    Menu->Select(TEXT("OPEN THE GATE"));
+                    Menu->Activate();
+                    break;
+                // In the hosted field, after the travel.
+                case 25:
+                    if (!IsHost() || TrailMenu::Herd(*GetWorld()).Num() < 3)
+                    {
+                        // Wait for the review's guests, or give up after a while.
+                        Waited += .42;
+                        Step = Waited < 60 || !IsHost() ? 25 : 26;
+                    }
+                    break;
+                case 26:
+                {
+                    // Give the guests looks and names, as the office would have.
+                    FRandomStream Dice(7);
+                    const TCHAR* Names[] = {TEXT("SAMI"), TEXT("NOOR"), TEXT("JUMA")};
+                    int I = 0;
+                    if (AGameModeBase* Mode = GetWorld()->GetAuthGameMode())
+                        Mode->ChangeName(Player.Get(), TEXT("BAYLEY"), false);
+                    // Stand the guests a little way up the trail, where the camera can see them.
+                    const APawn* Host = Player.IsValid() ? Player->GetPawn() : nullptr;
+                    for (const TrailMenu::FRider& R : TrailMenu::Herd(*GetWorld()))
+                    {
+                        APawn* Guest = R.State.IsValid() ? R.State->GetPawn() : nullptr;
+                        if (!Guest || !Host || R.bYou)
+                            continue;
+                        const FVector Ahead = Host->GetActorForwardVector() * (650 + 300 * I) +
+                                              Host->GetActorRightVector() * (I % 2 ? 160 : -140) + FVector(0, 0, 40);
+                        Guest->SetActorLocation(Host->GetActorLocation() + Ahead, false, nullptr,
+                                                ETeleportType::TeleportPhysics);
+                        ++I;
+                    }
+                    I = 0;
+                    for (const TrailMenu::FRider& R : TrailMenu::Herd(*GetWorld()))
+                        if (UHorseLookComponent* Look = UHorseStylesFeature::LookOf(R.State.IsValid() ? R.State->GetPawn() : nullptr))
+                        {
+                            FHorseLook Next = HorseLook::Random(Dice);
+                            Next.Name = R.bYou ? TEXT("BAYLEY") : Names[I++ % 3];
+                            Look->Look = Next;
+                        }
+                    // The guests' arrivals used their machine names. Show them as the herd now knows them.
+                    Hud.Reset();
+                    Notice(TEXT("SAMI TROTTED IN"));
+                    Notice(TEXT("NOOR TROTTED IN"));
+                    Chip = FPlatformTime::Seconds() + TrailMenu::ChipLife;
+                    break;
+                }
+                case 27:
+                    Shot(TEXT("TrailFieldHud"));
+                    break;
+                case 28:
+                    OpenAt(EPage::Session);
+                    break;
+                case 29:
+                    Shot(TEXT("TrailSessionHost"));
+                    break;
+                case 30:
+                    Page(EPage::Herd);
+                    if (Menu)
+                        Menu->SelectRider(true);
+                    break;
+                case 31:
+                    Shot(TEXT("TrailHerd"));
+                    break;
+                case 32:
+                    if (Menu)
+                        Menu->Activate();
+                    break;
+                case 33:
+                    Shot(TEXT("TrailSendHome"));
+                    break;
+                case 34:
+                    Page(EPage::Invite);
+                    break;
+                case 35:
+                    Shot(TEXT("TrailInvite"));
+                    break;
+                case 36:
+                    Page(EPage::Leave);
+                    break;
+                case 37:
+                    Shot(TEXT("TrailCloseField"));
+                    break;
+                case 38:
+                    Page(EPage::Controls);
+                    break;
+                case 39:
+                    Shot(TEXT("TrailControls"));
+                    break;
+                case 40:
+                    TrailMenu::bReviewGuest = true;
+                    Page(EPage::Session);
+                    break;
+                case 41:
+                    Shot(TEXT("TrailSessionGuest"));
+                    break;
+                case 42:
+                    Page(EPage::Leave);
+                    break;
+                case 43:
+                    Shot(TEXT("TrailLeaveField"));
+                    break;
+                case 44:
+                    TrailMenu::bReviewGuest = false;
+                    Page(EPage::Herd);
+                    if (Menu)
+                        Menu->SelectRider(true);
+                    break;
+                case 45:
+                    // Send a guest home for real, then ride to see the notice.
+                    if (Menu)
+                    {
+                        Menu->Activate();
+                        Menu->Select(TEXT("SEND HOME"));
+                        Menu->Activate();
+                    }
+                    break;
+                case 46:
+                    Ride();
+                    break;
+                case 51:
+                    Shot(TEXT("TrailSentHomeNotice"));
+                    break;
+                case 52:
+                    if (!CanReincarnate())
+                        Step = 58;
+                    else
+                    {
+                        OpenAt(EPage::Session);
+                        Reincarnate(true);
+                    }
+                    break;
+                case 54:
+                    Shot(TEXT("RebirthOffice"));
+                    break;
+                case 55:
+                    if (auto* Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>(); Styles && Styles->GetOffice())
+                        Styles->GetOffice()->SurpriseMe();
+                    break;
+                case 56:
+                    Shot(TEXT("RebirthOfficeSurprise"));
+                    break;
+                case 57:
+                    // Back out, so the review leaves the player's saved look alone.
+                    if (auto* Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>(); Styles && Styles->GetOffice())
+                        Styles->GetOffice()->Cancel();
+                    break;
+                case 58:
+                    if (Menu)
+                        Ride();
+                    LeaveField();
+                    break;
+                case 59:
+                    // Still travelling: wait for the title.
+                    if (IsHost() || !Menu || !Menu->IsTitle())
+                        Step = 59;
+                    break;
+                case 61:
+                    Shot(TEXT("TrailTitleClosed"));
+                    break;
+                case 62:
+                    FPlatformMisc::RequestExit(false);
+                    break;
+                default:
+                    break;
+                }
+            }),
+        .42f, true, 2.f);
 }
 #endif

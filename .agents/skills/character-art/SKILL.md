@@ -9,7 +9,7 @@ If starting here, read [Art Direction](../art-direction/SKILL.md) once for the s
 
 A friend across the trail should recognize **who this is and what they are about to do**. Up close, they should discover a detail that makes the character worth watching. Give the joke a believable body. A horse taking its job as a waiter very seriously fits the [game’s vision](../../../docs/vision.md).
 
-Open [Naqeeb in profile](examples/naqeeb.png) for the scale of the facets, the distribution of detail and the broad areas of color. Use [Naqeeb’s bay model](../../../Art/RideNaqeeb/Naqeeb-Bay.blend) for equine proportions, rigging and gait timing. For other species, study their own anatomy and compare them beside Naqeeb for scale and style.
+Open Naqeeb’s original [profile](../../../Art/References/Naqeeb/profile.png), [portrait](../../../Art/References/Naqeeb/portrait.png) and [turnaround](../../../Art/References/Naqeeb/sheet.png) for proportions, facets and color. Check the [bay model](../../../Art/RideNaqeeb/Naqeeb-Bay.blend) for the existing rig and gait timing. Use game captures and Blender renders only for validation. For other species, study their own anatomy and compare them beside Naqeeb for scale and style.
 
 For a new character, work through the passes below in order. For a revision, capture the current result first, preserve the traits the player likes and start at the affected pass. Check the whole character again afterward. For a review, inspect the supplied work and report visible defects with the view, cause if known and smallest useful correction. Keep review-only requests read-only.
 
@@ -56,7 +56,7 @@ Read the character in grayscale at gameplay size. Separate the face or working h
 | A fold, nostril, overlap or inset | Shape the depth and let light reveal the edge. Rotate the light to catch shadows baked into the color. |
 | Two different materials with similar color | Separate them through highlight width and roughness. Keep leather, cloth and polished lenses distinct in shade. |
 
-**Study the muzzle** when changing a face or coat. Compare [before](examples/muzzle-before.png) with [after](examples/muzzle-after.png). Trace the white blaze, then the brown-to-charcoal transition. The blaze keeps its pointed edge. The coat darkens gradually around the nostril. The rounded tip turns into a thin lip line that rises at the corner. Those three edges each do a different job.
+**Study the muzzle** when changing a face or coat. Inspect the [original portrait](../../../Art/References/Naqeeb/portrait.png). Trace the white blaze, then the brown-to-charcoal transition. The blaze keeps its pointed edge. The coat darkens gradually around the nostril. The rounded tip turns into a thin lip line that rises at the corner. Those three edges each do a different job.
 
 If a seam returns only after a coat change, inspect the exported vertex data and the runtime material overrides on both sides. If it appears only under moving light, check normals and smoothing first. Repeat the failing view after the fix.
 

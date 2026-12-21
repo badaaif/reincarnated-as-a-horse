@@ -1,22 +1,44 @@
 # Trail menu
 
-After the normal cold build, run `./Tools/TrailMenu/play.sh` from the repository root. Play starts a solo ride. Join Friends accepts a trusted server's IPv4 address, optionally followed by a port such as `127.0.0.1:7777`. Type or paste an address, use Backspace to correct it or Delete to clear it, then press Enter. Existing direct client launches skip the title.
+After the normal cold build, run `./Tools/TrailMenu/play.sh` from the repository root. The title offers RIDE ALONE, OPEN A FIELD, JOIN FRIENDS, REINCARNATE, SETTINGS and QUIT. Existing direct client launches skip the title.
 
-Use the mouse or Up, Down and Enter. Escape opens the session menu, returns from a submenu or resumes riding. The simulation continues. Friends lists riders in the session. Settings changes local shadow quality and VSync. Leave Game returns to the title.
+Use the mouse or Up, Down, Left, Right and Enter. Escape goes back one page, and from the Escape menu resumes riding. Nothing pauses the game.
 
-With the HorseStyles feature enabled, the first Play or Connect on a machine opens the [Rebirth Office](../HorseStyles/README.md) before riding. Stamping a look continues. Escape in the office returns to the menu. Reincarnate on the title and session menus opens the office at any time; from the session menu, closing it resumes riding.
+## Shared fields
+
+- **Open a field.** Form H-2 asks for the place (Pine Valley), a field name and room for 2 to 4 horses, host included. OPEN THE GATE reloads the place as a listen server with `?listen?MaxPlayers=N?FieldName=...`. The game session turns away riders past `MaxPlayers`. With online play registered (see below) the backend hosts instead.
+- **Join friends.** One field takes a code such as `H7K 3QX` (six characters, never 0, O, 1 or I; case, spaces and dashes are ignored) or an IPv4 address with an optional port. Ctrl+V pastes. RIDING OVER shows the connection's steps and CANCEL. A failure names its cause: field full, wrong paperwork (outdated client or server), nobody came (no answer within 20 seconds or a timeout) or, for a code without online play, "ONLINE PLAY NOT SET UP. USE AN ADDRESS."
+- **In a field.** Escape opens RESUME, HERD, INVITE FRIENDS, REINCARNATE, SETTINGS, CONTROLS and LEAVE THE FIELD (guest) or CLOSE THE FIELD (host). Tab opens the herd and I opens the invite during play. The herd lists each rider's coat, name, YOU and HOST tags, past life and ping. The host can pick a horse and send it home after a confirmation; the game session kicks it and its rider's title says "THE HOST SENT YOU HOME." The invite shows the online code, or else the host's LAN address, with a copy action.
+- **HUD.** A small herd count, short arrival and departure notices and, for 12 seconds after opening, the host's code or address.
+- **Exits.** The title names why a rider came back: left, closed, sent home, the host closed the field or the connection dropped. After leaving or a drop, `[R] RIDE BACK` rejoins the same code or address.
+
+The server spawns an always-relevant `ATrailField` that replicates the field name, the host and who was sent home. A host that closes the field marks it closing first, so guests see who closed it.
+
+Not built yet: a reset vote, muting horse calls and call volume, the nearby LAN list and a gate open/shut option.
+
+## Online play seam
+
+`FieldRides.h` declares `FFieldRides`. An online-play backend fills in `IsConfigured`, `Host`, `Join`, `Leave`, `Code`, `Status`, `Busy` and `Failed` at startup and calls `Reset()` on shutdown. While nothing is registered the menu uses the IP listen server. The comments in the header give each function's contract.
 
 ## Verification
 
-Run `./Tools/test-unit.sh HorseGame.TrailMenu` for address validation. Run `./Tools/TrailMenu/play.sh -TrailMenuReview` to capture the title, session, controls and settings screens and, with HorseStyles, the Rebirth Office before and after a surprise, then exit. Inspect the captures under Saved/Screenshots.
+Run `./Tools/test-unit.sh HorseGame.TrailMenu` for address and code parsing, field options, failure and exit copy, and the seam.
 
-To check keyboard input and travel, start a fresh loopback server in one terminal and run the probe from another.
+The two-client probe joins a dedicated server, checks the field name and herd, sends one rider home through the game session and expects that rider back on the title with the right reason:
+
+```sh
+./Tools/test-server.sh TrailFieldProbe
+```
+
+Run `./Tools/TrailMenu/review.sh` to capture every page at 1600 x 900 under `Saved/Screenshots`: the title with exit reasons, join, failures, riding over, settings and Form H-2, then a hosted field with two headless guests: the HUD, the host's Escape menu, herd, send home, invite, close, controls, the guest's Escape menu and leave page, a real send-home notice, the Rebirth Office, and the title after closing.
+
+To check keyboard input and travel by address, start a fresh loopback server in one terminal and run the probe from another.
 
 ```sh
 PORT=19846 MAP=/Game/Features/PineValley/PineTrail ./Tools/server.sh run
 ./Tools/TrailMenu/play.sh -TrailMenuJoinProbe -stdout -FullStdOutLogOutput
 ```
 
-Expect `TrailMenuJoinProbe PASS` after the client joins, opens Escape, leaves and returns to the title. Stop the test server after the run.
+Expect `TrailMenuJoinProbe PASS` after the client joins, opens Escape, leaves and returns to a title that offers RIDE BACK. Stop the test server after the run.
 
 Anton is distributed with its SIL Open Font License in Content/Features/TrailMenu. The source checkout loads the TTF directly.

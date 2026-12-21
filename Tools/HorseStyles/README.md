@@ -4,13 +4,15 @@ Before a first ride, the **Rebirth Office** asks who you were before you became 
 
 The wearables are gold aviator sunglasses and a red cowboy bandana, plus two wraparound frames and eight accessories fitted from downloaded CC0 models. Naqeeb looks the same without them. Nothing here changes `Art/Naqeeb-Diorama.blend` or the Ride Naqeeb assets.
 
-![The twelve coats with their usual manes](Rebirth-Coats.jpg)
+**Validation previews** · [Art references](../../Art/References/README.md) are stored separately.
 
-![Four complete looks](Rebirth-Looks.jpg)
+[The twelve coats with their usual manes](../../ValidationCaptures/HorseStyles/Rebirth-Coats.jpg)
 
-![Naqeeb in sunglasses and a bandana](Naqeeb-Styles.png)
+[Four complete looks](../../ValidationCaptures/HorseStyles/Rebirth-Looks.jpg)
 
-![Naqeeb wearing each of the ten accessories](Naqeeb-Accessories.jpg)
+[Naqeeb in sunglasses and a bandana](../../ValidationCaptures/HorseStyles/Naqeeb-Styles.png)
+
+[Naqeeb wearing each of the ten accessories](../../ValidationCaptures/HorseStyles/Naqeeb-Accessories.jpg)
 
 | Style | Slot | Source |
 | --- | --- | --- |

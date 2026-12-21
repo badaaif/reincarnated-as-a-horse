@@ -1,6 +1,6 @@
 # Renders build/planet-ground obj output: the fixed test fixture beside two planet patches. Not an engine screenshot.
 #   build/planet-ground obj build/planet-preview.obj
-#   blender -b --python Tools/PlanetGround/preview.py -- build/planet-preview.obj Tools/PlanetGround/planet-preview.jpg
+#   blender -b --python Tools/PlanetGround/preview.py -- build/planet-preview.obj build/planet-preview.jpg
 import bpy, sys, math
 argv = sys.argv[sys.argv.index("--") + 1:]
 obj_path, out = argv

@@ -1,6 +1,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Features/DateGrove/DateGrove.h"
 #include "Features/DateGrove/Palms.h"
+#include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -15,7 +16,7 @@ bool FDateGroveSkeleton::RunTest(const FString& Parameters)
     const auto* Model = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Features/RideNaqeeb/Naqeeb.Naqeeb"));
     if (!TestNotNull(TEXT("Naqeeb"), Model))
         return false;
-    const std::vector<dategrove::Joint> Rest = UDateEater::RestPose(*Model);
+    const std::vector<dategrove::Joint> Rest = UNaqeebMesh::RestJoints(*Model);
     dategrove::Dancer Dancer;
     if (!TestTrue(TEXT("Every joint the dance needs exists"), Dancer.setup(Rest)))
         return false;

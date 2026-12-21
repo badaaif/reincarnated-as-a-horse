@@ -53,6 +53,9 @@ private:
     UPROPERTY()
     TObjectPtr<UTextRenderComponent> Sign;
 
+    UPROPERTY()
+    TObjectPtr<UTextRenderComponent> SignShade; // behind the sign
+
     dategrove::Tray Tray; // server
     FString SignText, Said;
     double SaidUntil = 0;
@@ -82,9 +85,6 @@ public:
     // Server time of the bite that this horse is still enjoying, or negative.
     double GetEatenAt() const { return EatenAt; }
 
-    // The skeleton's rest joints in component space, for dategrove::Dancer.
-    static std::vector<dategrove::Joint> RestPose(const USkeletalMesh& Model);
-
     // Set on the rider for its last refusal.
     FString LastRefusal;
     bool bServerRefused = false;
@@ -107,8 +107,10 @@ private:
     UPROPERTY()
     TObjectPtr<UNaqeebMesh> Naqeeb;
 
+    UPROPERTY()
+    TObjectPtr<USkeletalMesh> Model; // the one that Dancer was set up for
+
     dategrove::Dancer Dancer;
-    TArray<FName> BoneNames;
     double Predicted = -1; // the rider's own bite until the server answers
     double Shown = -1; // the bite being played on this client
     float Presence = 0; // fades the performance out when the horse leaves

@@ -8,6 +8,8 @@ Our next experiment is [Four Idiots and a Cart](docs/paddock/first-playable.md).
 
 Start with [the daily workflow](docs/contributing.md). Read [why we play](docs/vision.md), see [what we want to try next](docs/roadmap.md), or pick a [world object, biome or mechanic](docs/world-slices.md) to build with your agent.
 
+Use [Art/References](Art/References/README.md) for art direction. The [validation archive](ValidationCaptures/README.md) holds project previews and screenshots for checking changes only.
+
 ## Run local multiplayer
 
 Use the Linux Unreal Engine 5.9 installation. Set `UE_ROOT` if the installation is outside `~/.local/opt/UnrealEngine-5.9.0`. From the repository root, build once and start the dedicated server.
@@ -85,9 +87,17 @@ Run `./Tools/test-unit.sh HorseGame.SpinJump` for the rules and `./Tools/test-se
 
 Four date palms stand at the far end of the Pine Valley trail, and to the riders' left in the arena. Start the server and every client with `-PastureFeatures=DateGrove`. Walk up to the tray, stand still and press T to eat a date. See [the grove's guide](Tools/DateGrove/README.md) for the rules and tests.
 
+## Passerby
+
+A tourist with a phone strolls beside the Pine Valley trail and ignores horses. Ride past one and your horse kicks. They sail over your head, land upside down in the ground ahead, get up and apologise. Wait for them and you get a pat. Good manners last for two encounters, then the phone comes out again.
+
+![A horse kicks a tourist who ignored it, then gets a pat](ValidationCaptures/Passerby/passerby.gif)
+
+The feature is opt-in. Pass `-PastureFeatures=Passerby` to the server and every client, or `-PastureFeatures=DateGrove,Passerby` for both. See [Passerby](Tools/Passerby/README.md) for the rules, code and tests.
+
 ## Low-poly Naqeeb
 
-Open [Naqeeb-Diorama.blend](Art/Naqeeb-Diorama.blend) in Blender 5.2 and press Space, or [watch the preview](Media/Naqeeb-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.
+Open [Naqeeb-Diorama.blend](Art/Naqeeb-Diorama.blend) in Blender 5.2 and press Space, or [watch the animation check](ValidationCaptures/Animation/Naqeeb-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.
 
 | Action | Frames | Frames per cycle |
 | --- | --- | --- |
@@ -99,13 +109,13 @@ Open [Naqeeb-Diorama.blend](Art/Naqeeb-Diorama.blend) in Blender 5.2 and press S
 
 The active camera shows the stride from the side. Select **Trail camera** in the Outliner and press Ctrl+Numpad 0 for the chase view. Both cameras follow the forward travel object.
 
-With the Python dependencies below installed, run `./Tools/diorama.sh` to regenerate the low-poly scene from the packed reference and check the animation. This replaces `Art/Naqeeb-Diorama.blend`.
+With the Python dependencies below installed, run `./Tools/diorama.sh` to regenerate the low-poly scene from the packed animation scene and check the animation. This replaces `Art/Naqeeb-Diorama.blend`.
 
-## Original Naqeeb reference
+## Original Naqeeb animation previews
 
-![Naqeeb in the studio](Media/Naqeeb-Rigged.png)
+[Validation render of Naqeeb in the studio](ValidationCaptures/Animation/Naqeeb-Rigged.png)
 
-[Watch the walk, trot, and gallop preview](Media/Naqeeb-Gaits.mp4)
+[Watch the walk, trot, and gallop preview](ValidationCaptures/Animation/Naqeeb-Gaits.mp4)
 
 ### Explore the original animation
 
@@ -134,4 +144,4 @@ python -m pip install -r Tools/requirements.txt
 ./Tools/build.sh
 ```
 
-The scripts use the AI-generated coat reference in Art, construct the mesh and rig, solve the limb poses, and write build/Naqeeb-Gaits.blend. The last two steps report stride repeatability and hoof contact. The tracked scene stays unchanged. To replace it with the rebuilt copy, run `blender -b build/Naqeeb-Gaits.blend --python-exit-code 1 -P Tools/pack.py`.
+The scripts use the AI-generated [source texture](Art/coat.png), construct the mesh and rig, solve the limb poses, and write build/Naqeeb-Gaits.blend. The last two steps report stride repeatability and hoof contact. The tracked scene stays unchanged. To replace it with the rebuilt copy, run `blender -b build/Naqeeb-Gaits.blend --python-exit-code 1 -P Tools/pack.py`.
