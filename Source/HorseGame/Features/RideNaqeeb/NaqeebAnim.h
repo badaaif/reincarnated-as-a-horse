@@ -6,6 +6,14 @@
 
 class UAnimSequence;
 
+// A turn, and optionally a move, that another slice adds to one bone on top of the gait pose.
+struct FNaqeebBoneTurn
+{
+    FName Bone;
+    FQuat Turn = FQuat::Identity; // about component-space axes, after the bone's parents have moved
+    FVector Shift = FVector::ZeroVector; // component space, cm
+};
+
 // The feature retains all clips for the lifetime of the mesh.
 struct FNaqeebPose
 {
@@ -15,6 +23,7 @@ struct FNaqeebPose
     float TailSwing = 0; // degrees about the up axis, spread along the tail
     float TailLift = 0; // degrees, positive raises the tail
     float HeadSpin = 0; // degrees about the up axis, turning the head at the poll
+    TArray<FNaqeebBoneTurn> Turns; // parents before children
 };
 
 struct FNaqeebAnimProxy : public FAnimInstanceProxy

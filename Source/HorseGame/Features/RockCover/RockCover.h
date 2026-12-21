@@ -14,6 +14,9 @@
 #include "Features/GenerationField/Field.h"
 #include <optional>
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace rocks
 {
 
@@ -130,7 +133,7 @@ inline std::vector<std::pair<double, double>> outline(const Stone& s, double gro
 {
     std::vector<std::pair<double, double>> pts{{s.x, s.y}};
     const Footprint& f = s.footprint;
-    const double a = f.yaw * 3.14159265358979323846 / 180, c = std::cos(a), si = std::sin(a);
+    const double a = f.yaw * 3.14159265358979323846 / 180, c = genfield::dm::cos(a), si = genfield::dm::sin(a);
     if (f.box)
     {
         const double hl = f.halfLength + grow, hw = f.halfWidth + grow;
@@ -146,13 +149,13 @@ inline std::vector<std::pair<double, double>> outline(const Stone& s, double gro
         for (int k = 0; k < 12; ++k)
         {
             const double b = k * 3.14159265358979323846 / 6;
-            pts.push_back({s.x + (f.radius + grow) * std::cos(b), s.y + (f.radius + grow) * std::sin(b)});
+            pts.push_back({s.x + (f.radius + grow) * genfield::dm::cos(b), s.y + (f.radius + grow) * genfield::dm::sin(b)});
         }
     return pts;
 }
 
 // Distance between footprints, conservatively as circles bounding each.
-inline double reach(const Footprint& f) { return f.box ? std::hypot(f.halfLength, f.halfWidth) : f.radius; }
+inline double reach(const Footprint& f) { return f.box ? genfield::dm::hypot(f.halfLength, f.halfWidth) : f.radius; }
 
 struct Anchor
 {
@@ -179,7 +182,7 @@ inline Anchor anchor(const genfield::Field& f, const Preset& p, const genfield::
         s.shape = Ledge;
         const double length = 240 + 160 * r.uniform(), width = 80 + 40 * r.uniform(), height = 55 + 30 * r.uniform();
         // The long side follows the contour: perpendicular to the downhill direction.
-        s.yaw = std::atan2(c.at.ny, c.at.nx) * 180 / 3.14159265358979323846 + 90;
+        s.yaw = genfield::dm::atan2(c.at.ny, c.at.nx) * 180 / 3.14159265358979323846 + 90;
         s.footprint = {true, 0, length / 2, width / 2, s.yaw, height};
     }
     else if (roll < p.boulderShare)
@@ -211,7 +214,7 @@ inline Anchor anchor(const genfield::Field& f, const Preset& p, const genfield::
             if (q.path > 0.02 || q.exclusion > 0)
                 return false;
             for (const Protect& pr : p.protect)
-                if (std::hypot(x - pr.x, y - pr.y) < pr.radius)
+                if (genfield::dm::hypot(x - pr.x, y - pr.y) < pr.radius)
                     return false;
         }
         return true;
@@ -265,7 +268,7 @@ inline void dress(const genfield::Field& f, const Preset& p, Stone& s)
     s.mossy = s.shape >= Slab && wet > p.mossWetness && v.uniform() < 0.8;
 }
 
-inline bool overlaps(const Stone& a, const Stone& b) { return std::hypot(a.x - b.x, a.y - b.y) < reach(a.footprint) + reach(b.footprint); }
+inline bool overlaps(const Stone& a, const Stone& b) { return genfield::dm::hypot(a.x - b.x, a.y - b.y) < reach(a.footprint) + reach(b.footprint); }
 } // namespace detail
 
 inline std::string validate(const Preset& p)
@@ -345,8 +348,8 @@ inline PatchStones plan(const genfield::Field& f, const Preset& p, genfield::Pat
             s.id = genfield::mix(a.at.id ^ (0x9E37ull * uint64_t(k + 1)));
             s.shape = r.uniform() < p.pebbleShare ? Pebble : Cobble;
             // Denser close to the anchor: the square root spreads evenly, the extra power gathers.
-            const double d = p.clusterRadius * std::pow(r.uniform(), 0.8), b = 2 * 3.14159265358979323846 * r.uniform();
-            s.x = a.at.x + d * std::cos(b), s.y = a.at.y + d * std::sin(b);
+            const double d = p.clusterRadius * genfield::dm::pow(r.uniform(), 0.8), b = 2 * 3.14159265358979323846 * r.uniform();
+            s.x = a.at.x + d * genfield::dm::cos(b), s.y = a.at.y + d * genfield::dm::sin(b);
             s.yaw = 360 * r.uniform();
             const double size = 0.7 + 0.7 * r.uniform();
             const Size m = kModelled[s.shape];
@@ -359,7 +362,7 @@ inline PatchStones plan(const genfield::Field& f, const Preset& p, genfield::Pat
                 continue;
             bool hidden = false;
             for (const Stone* solid : solids)
-                hidden |= std::hypot(s.x - solid->x, s.y - solid->y) < detail::reach(solid->footprint) * 0.8;
+                hidden |= genfield::dm::hypot(s.x - solid->x, s.y - solid->y) < detail::reach(solid->footprint) * 0.8;
             if (hidden)
                 continue;
             s.owner = patch;
@@ -379,9 +382,11 @@ inline std::optional<Stone> probeBoulder(const genfield::Field& f, const Preset&
     std::optional<Stone> best;
     const double tx = f.layout.originX + 700, ty = f.layout.originY + genfield::detail::pathCentre(f.layout, 700);
     for (const Stone& t : s.stones)
-        if (t.shape == Boulder && (!best || std::hypot(t.x - tx, t.y - ty) < std::hypot(best->x - tx, best->y - ty)))
+        if (t.shape == Boulder && (!best || genfield::dm::hypot(t.x - tx, t.y - ty) < genfield::dm::hypot(best->x - tx, best->y - ty)))
             best = t;
     return best;
 }
 
 } // namespace rocks
+
+GENFIELD_EXACT_END

@@ -8,28 +8,37 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PORT="${PORT:-17777}" BIND=127.0.0.1
 features=$(IFS=,; echo "${*:-GallopProbe}")
-read -r -a extra <<<"${EXTRA_ARGS:-}"
+extra=()
+if [ -n "${EXTRA_ARGS:-}" ]; then
+    read -r -a extra <<<"$EXTRA_ARGS"
+fi
 mkdir -p build
 logs=$(mktemp -d build/network-XXXXXX)
 echo "Network logs in $logs (features: $features)"
 pids=()
 cleanup() {
     kill "${pids[@]}" 2>/dev/null || true
-    wait || true
+    wait 2>/dev/null || true
 }
 trap cleanup EXIT
-Tools/server.sh run -PastureFeatures="$features" "${extra[@]}" >"$logs/host" 2>&1 &
-pids+=("$!")
-for attempt in {1..90}; do
-    kill -0 "${pids[0]}"
-    if grep -qi "listening on port $PORT" "$logs/host"; then break; fi
-    sleep 1
-done
-grep -i "listening on port $PORT" "$logs/host"
+
+# Launch host and overlap client boot (~1.5s stagger) so host opens its socket just before
+# clients finish engine startup, saving ~10s of serial boot time per probe.
+Tools/server.sh run -PastureFeatures="$features" -NoVerifyGC -NoAssetRegistryCacheWrite "${extra[@]}" >"$logs/host" 2>&1 &
+host_pid=$!
+pids+=("$host_pid")
+
+stagger="${PROBE_CLIENT_STAGGER:-1.5}"
+sleep "$stagger"
+kill -0 "$host_pid"
+
 for client in one two; do
-    Tools/server.sh join "127.0.0.1:$PORT" -PastureFeatures="$features" "${extra[@]}" -nullrhi -nosound -unattended -stdout -FullStdOutLogOutput -ExecCmds="t.MaxFPS ${PROBE_FPS:-60}" >"$logs/$client" 2>&1 &
+    Tools/server.sh join "127.0.0.1:$PORT" -PastureFeatures="$features" "${extra[@]}" \
+        -nullrhi -nosound -unattended -NoVerifyGC -NoAssetRegistryCacheWrite -stdout -FullStdOutLogOutput \
+        -ExecCmds="t.MaxFPS ${PROBE_FPS:-60}" >"$logs/$client" 2>&1 &
     pids+=("$!")
 done
+
 # These probes report independent outcomes on the driven and observed horses.
 # A peer can pass before the local server-refusal check even starts.
 passed() {
@@ -37,27 +46,30 @@ passed() {
     shift
     for feature in "$@"; do
         case "$feature" in
-            SpinJumpProbe|HorseLookRefusalProbe) required=2 ;;
+            SpinJumpProbe|HorseLookRefusalProbe|DateGroveProbe) required=2 ;;
             *Probe) required=1 ;;
             *) continue ;;
         esac
-        [[ $(grep -aFc "PastureProbe PASS $feature:" "$log") -ge $required ]] || return 1
+        [[ $(grep -aFc "PastureProbe PASS $feature:" "$log" 2>/dev/null || true) -ge $required ]] || return 1
     done
-    grep -aq 'PastureProbe PASS' "$log"
+    grep -aq 'PastureProbe PASS' "$log" 2>/dev/null
 }
-for attempt in {1..90}; do
+
+# Poll every 0.2s for up to 90s (450 ticks).
+for _ in $(seq 1 450); do
     for pid in "${pids[@]}"; do kill -0 "$pid"; done
-    if grep -ah 'PastureProbe FAIL' "$logs/one" "$logs/two"; then exit 1; fi
+    if grep -ah 'PastureProbe FAIL' "$logs/one" "$logs/two" 2>/dev/null; then exit 1; fi
     if passed "$logs/one" "$@" && passed "$logs/two" "$@"; then
         grep -ah 'PastureProbe PASS' "$logs/one" "$logs/two"
         echo "Both clients passed $features."
         exit 0
     fi
-    sleep 1
+    sleep 0.2
 done
+
 for client in one two; do
     passed "$logs/$client" "$@" && continue
-    if grep -q 'Welcomed by server' "$logs/$client"; then
+    if grep -aq 'Welcomed by server' "$logs/$client" 2>/dev/null; then
         echo "Client $client joined but never passed $features." >&2
     else
         echo "Client $client never joined the server. Rerun; see $logs/$client." >&2
