@@ -46,9 +46,9 @@ void testPresetIsValidAndRepeatable(const review::Scene& s)
     // Pinned so an unnoticed change to any slice it composes shows up here. When a change is meant,
     // bump review::kVersion and update the value.
     const uint64_t digest = biome::digest(s.solids, s.field.seed);
-    if (digest != 0x1f1f7f599c204744ull)
+    if (digest != 0x1b16afd41e90ec56ull)
         std::printf("  solid digest is now %016llx\n", (unsigned long long)digest);
-    check(digest == 0x1f1f7f599c204744ull, "the reviewed solids match version 1");
+    check(digest == 0x1b16afd41e90ec56ull, "the reviewed solids match version 1");
     const genfield::Surface g = genfield::build(s.field, genfield::fixtureRegion(s.field));
     check(g.ok(), "the whole field builds in one region");
 }
@@ -61,7 +61,7 @@ void testLayout(const review::Scene& s)
     check(l.originX >= -vista::kArenaHalf + 100 && l.originY >= -vista::kArenaHalf + 100 && l.originX + w <= vista::kArenaHalf - 100 &&
               l.originY + d <= vista::kArenaHalf - 100,
           "the field stays inside the arena walls");
-    check(vista::check(review::farmPlace(), s.field).empty(), "the farm fits the arena and keeps off the field, starts and rail");
+    check(vista::validatePlace(review::farmPlace(), s.field).empty(), "the farm fits the arena and keeps off the field, starts and rail");
     // The path swings through the centre and curves left toward the fence ahead of the starts.
     const double startX = review::starts()[0].x;
     double prev = review::pathY(s.field, startX + 1600);

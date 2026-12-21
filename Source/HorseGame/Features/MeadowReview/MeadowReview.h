@@ -359,7 +359,7 @@ inline Scene describe()
         return s.error = e, s;
     if (std::string e = biome::validate(s.recipe); !e.empty())
         return s.error = e, s;
-    if (std::string e = vista::check(farmPlace(), s.field); !e.empty())
+    if (std::string e = vista::validatePlace(farmPlace(), s.field); !e.empty())
         return s.error = "farm: " + e, s;
     s.farm = vista::farm(farmPlace());
     return s;
@@ -619,7 +619,7 @@ inline std::string record(const Scene& s)
         add("route %s: (%.0f, %.0f), %s", w.name, w.x, w.y, gaits[uint8_t(w.gait)]);
     add("launch: Tools/server.sh run -PastureFeatures=%s -MeadowHour=%.0f -MeadowWind=%.1f -MeadowWindYaw=%.0f [-MeadowReviewStage]", kFeatures,
         kHour, wind().strength, wind().heading);
-    add("join:   Tools/server.sh join HOST:PORT -PastureFeatures=%s [-MeadowReviewCapture]", kFeatures);
+    add("join:   Tools/server.sh join HOST:PORT -PastureFeatures=%s [-MeadowReviewStage] [-MeadowReviewCapture]", kFeatures);
     return out;
 }
 

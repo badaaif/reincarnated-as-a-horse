@@ -44,7 +44,7 @@ Build the scene into the arena. Pass the same features and scene flags to every 
 ./Tools/server.sh join 127.0.0.1:17777 -PastureFeatures=MeadowReview,MeadowLight,MeadowBackdrop,HorseStyles -MeadowHour=16 -MeadowWind=0.5 -MeadowWindYaw=35
 ```
 
-- **Opt-in flags.** Add `-MeadowReviewStage` on the server to place the first four horses in the lineup and dress them. Add `-MeadowReviewCapture` on a rendering client for the capture framing. `-MeadowReviewBare` on every process builds only the ground, for the profile comparison.
+- **Opt-in flags.** Add `-MeadowReviewStage` on the server to place the first four horses in the lineup and dress them, and on each rendering client too. A rider's client restores its saved look on its first tick; for 10 s after dressing, the server puts the staged look back over it, and a client with the flag then asks for the staged look itself so its own screen shows it. Outfit changes in those 10 s are undone; afterwards the look is the rider's again. Add `-MeadowReviewCapture` on a rendering client for the capture framing. `-MeadowReviewBare` on every process builds only the ground, for the profile comparison.
 - **Normal play is untouched.** Without these flags, horses only take the review starts. Outfits stay whatever the player chooses, nothing is saved or read from a save, and no input is taken.
 - **Conflicting features.** Do not also list `GenerationField`, `BiomeRecipes`, `MeadowFarm`, `MeadowCover`, `RockCover` or `WoodlandCover`. MeadowReview spawns its own field, biome and farm, so it logs an error and stays off if they are listed.
 
@@ -84,12 +84,12 @@ build/meadow-review scene build/review-scene
 
 `tests.cpp` plans the scene through `review::plan()`, the same composition the adapter replicates. It checks:
 
-- **Determinism.** The preset is valid and repeatable: two plans give the same solids, batches and record. The solid digest is pinned at `1f1f7f599c204744`, so a change in any composed slice shows up; bump `review::kVersion` with a deliberate change.
-- **Layout.** The field stays inside the arena, and the farm passes `vista::check` against it. Ahead of the starts the path only curves left, and it ends inside the fence's span. The hill stands ahead and to the right with flat runout beyond it. No slope on the field exceeds 40°; the steepest is 21.2°.
+- **Determinism.** The preset is valid and repeatable: two plans give the same solids, batches and record. The solid digest is pinned at `1b16afd41e90ec56`, so a change in any composed slice shows up; bump `review::kVersion` with a deliberate change.
+- **Layout.** The field stays inside the arena, and the farm passes `vista::validatePlace` against it. Ahead of the starts the path only curves left, and it ends inside the fence's span. The hill stands ahead and to the right with flat runout beyond it. No slope on the field exceeds 40°; the steepest is 21.2°.
 - **Starts and spares.** All are flat (under 10°), off the path, at least 2 m from any solid, the farm and the walls, and apart from each other.
 - **Lineup.** It stands on walkable ground clear of every solid.
 - **Route.** The route and all four riders' legs keep at least 3.2 m from every solid, are walkable (at most 20.8°) and cross the crest.
-- **Clearings.** No solid stands in the quiet centre, which keeps over 1,000 grass clumps. The edges hold 31 trees and 73 rocks. A flower-density edit moves no solid.
+- **Clearings.** No solid stands in the quiet centre, which keeps over 1,000 grass clumps. The edges hold 37 trees and 73 rocks. A flower-density edit moves no solid.
 - **Framing.** The capture framing hits 41% and 96% within 0.5% and keeps the chase camera's yaw, pitch and field of view. The camera stays above and behind the horse.
 - **Composition.** In the reference capture view, every lineup horse is in frame. The crown is on the left, the sombrero on the right, and the bandana in the distance and higher, on the hill. The stable and windmill are in frame on the left, the hill top on the right, and flowers grow in both near corners. The sombrero's body faces the camera within 30°.
 
@@ -99,15 +99,15 @@ Instances in the reference capture view, inside BiomeRecipes' cull distances (6,
 
 | Layer | In view | Whole field |
 | --- | --- | --- |
-| Trees | 9 | 42 |
-| Rocks | 20 | 73 |
-| Deadwood | 15 | 55 |
-| Understory | 13 | 552 |
-| Stones | 468 | 1,932 |
-| Grass | 13,937 | 70,041 |
-| Flowers | 1,239 | 5,979 |
+| Trees | 8 | 49 |
+| Rocks | 21 | 73 |
+| Deadwood | 13 | 56 |
+| Understory | 12 | 578 |
+| Stones | 466 | 1,932 |
+| Grass | 13,955 | 69,583 |
+| Flowers | 1,237 | 5,926 |
 
-There are 159 solids in all, 49 of them in view, plus 10 farm pieces. Planning the 72 patches takes about 1.5 s offline (`-O2`) on each peer at load. That is a loading hitch, not a gameplay one, but include it in the record if the profile starts too early. Grass is the dominant instance count; tune it first if the profile fails.
+There are 166 solids in all, 50 of them in view, plus 10 farm pieces. Planning the 72 patches takes about 0.65 s offline (`-O2`) on each peer at load. BiomeRecipes runs it on a background task and creates the components on the game thread when it finishes, so the remaining hitch is component creation and the field's collision cook; include it in the record if the profile starts too early. Grass is the dominant instance count; tune it first if the profile fails.
 
 ## What to compare in captures
 

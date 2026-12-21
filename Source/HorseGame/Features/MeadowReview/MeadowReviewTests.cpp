@@ -68,7 +68,12 @@ bool FMeadowReviewOptIn::RunTest(const FString& Parameters)
     TestEqual(TEXT("Review alone"), MeadowReviewArt::Conflicts(TEXT("-PastureFeatures=MeadowReview,MeadowLight,HorseStyles")).Num(), 0);
     TestEqual(TEXT("Refuses a second field and farm"),
               MeadowReviewArt::Conflicts(TEXT("-PastureFeatures=MeadowReview,GenerationField,MeadowFarm")).Num(), 2);
-    TestTrue(TEXT("The review is not on by default"), !GetDefault<UMeadowReviewFeature>()->IsActive());
+    // UPastureFeature::ShouldCreateSubsystem creates a feature when it is on by default or listed.
+    const UMeadowReviewFeature* Feature = GetDefault<UMeadowReviewFeature>();
+    TestFalse(TEXT("The review is not on by default"), Feature->IsEnabledByDefault());
+    TestEqual(TEXT("Listed by its own name"), Feature->FeatureName(), FString(TEXT("MeadowReview")));
+    TestFalse(TEXT("Normal play does not list it"), UPastureFeature::IsListed(TEXT("RideNaqeeb,HorseStyles,MeadowLight"), Feature->FeatureName()));
+    TestTrue(TEXT("A review session lists it"), UPastureFeature::IsListed(TEXT("RideNaqeeb, meadowreview"), Feature->FeatureName()));
     return true;
 }
 

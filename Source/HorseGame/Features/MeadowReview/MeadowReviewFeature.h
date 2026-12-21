@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Features/HorseStyles/HorseLook.h"
 #include "Features/MeadowReview/MeadowReview.h"
 #include "Foundation/PastureFeature.h"
 #include "MeadowReviewFeature.generated.h"
@@ -12,7 +13,8 @@ namespace MeadowReviewArt
 {
 struct FOptions
 {
-    bool bStage = false;   // -MeadowReviewStage, server: place the lineup and dress it. Nothing is saved.
+    bool bStage = false;   // -MeadowReviewStage. Server: place the lineup and dress it. Client: accept the staged look
+                           // on this screen instead of the saved one. Nothing is saved.
     bool bCapture = false; // -MeadowReviewCapture, client: the capture framing on the local horse's camera.
     bool bLate = false;    // -MeadowReviewLate, client: MeadowReviewProbe checks a rejoin instead of riding.
     bool bBare = false;    // -MeadowReviewBare, every process: the bare field only, for the profile comparison.
@@ -44,6 +46,8 @@ public:
     virtual void HorseReady(AHorseRunner& Horse) override;
 
     bool IsActive() const { return bActive; }
+    // The feature only exists in a world whose -PastureFeatures lists it.
+    bool IsEnabledByDefault() const { return bEnabledByDefault; }
     const MeadowReviewArt::FOptions& Options() const { return Flags; }
 
 private:
@@ -56,8 +60,14 @@ private:
     bool bChecked = false;
 };
 
-// Server, staging only: waits for HorseStyles' wardrobe on one horse and puts the lineup outfit on
-// it once. The outfit replicates like any other; nothing reads or writes a save.
+// -MeadowReviewStage only. Nothing reads or writes a save.
+// Server: waits for HorseStyles' wardrobe on one horse and puts the lineup outfit on it, in both the
+// horse's look and its wardrobe. A rider's client restores its saved look on its first tick and asks
+// the server to wear it; for StageHold seconds after dressing, the server puts the staged look back.
+// Rendering peer: the locally controlled horse's look component keeps showing a refused-by-silence
+// request (the saved look) until the replicated look matches it, so once the server has held the
+// staged look for a moment this peer asks for the staged look itself and shows it. A rider's own
+// outfit changes in the first StageHold seconds are undone too; afterwards the look is theirs.
 UCLASS()
 class UMeadowReviewDresser : public UActorComponent
 {
@@ -66,10 +76,21 @@ public:
     UMeadowReviewDresser();
     virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
+    static constexpr float StageHold = 10, AcceptAfter = 1.5f, GiveUp = 15;
+
+    bool bServer = false; // dress and hold this horse
+    bool bAccept = false; // accept the staged look if this peer controls the horse
     uint16 Outfit = 0;
 
 private:
+    void TickServer(float DeltaTime);
+    void TickAccept(float DeltaTime);
+
     float Waited = 0;
+    float Held = 0;
+    float Mismatch = 0;
+    bool bDressed = false;
+    FHorseLook Staged;
 };
 
 // Client, -MeadowReviewCapture only: moves the local horse's boom to the capture framing once,

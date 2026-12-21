@@ -4,9 +4,11 @@
 #include "Engine/World.h"
 #include "Features/BiomeRecipes/BiomeRecipesActor.h"
 #include "Features/GenerationField/GenerationField.h"
+#include "Features/HorseStyles/HorseLookComponent.h"
 #include "Features/HorseStyles/HorseStyles.h"
 #include "Features/MeadowVista/MeadowVistaActor.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -162,9 +164,19 @@ void UMeadowReviewFeature::HorseReady(AHorseRunner& Horse)
         if (bStage)
         {
             auto* Dresser = NewObject<UMeadowReviewDresser>(&Horse);
+            Dresser->bServer = true;
+            // A listen server's own horse also needs this peer to accept the staged look.
+            Dresser->bAccept = Horse.GetNetMode() != NM_DedicatedServer;
             Dresser->Outfit = review::lineup()[Slot].outfit;
             Dresser->RegisterComponent();
         }
+    }
+    else if (Flags.bStage && Horse.GetNetMode() != NM_DedicatedServer)
+    {
+        // Possession may reach this client later, so the component checks it as it ticks.
+        auto* Dresser = NewObject<UMeadowReviewDresser>(&Horse);
+        Dresser->bAccept = true;
+        Dresser->RegisterComponent();
     }
     if (Flags.bCapture && Horse.GetNetMode() != NM_DedicatedServer)
     {
@@ -184,17 +196,81 @@ void UMeadowReviewDresser::TickComponent(float DeltaTime, ELevelTick TickType, F
 {
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
     Waited += DeltaTime;
-    // HorseStyles adds the wardrobe from its own HorseReady, before or after this feature's.
-    if (auto* Wardrobe = GetOwner()->FindComponentByClass<UHorseWardrobe>())
+    if (bServer)
+        TickServer(DeltaTime);
+    if (bAccept)
+        TickAccept(DeltaTime);
+    if (!bServer && !bAccept)
+        SetComponentTickEnabled(false);
+}
+
+void UMeadowReviewDresser::TickServer(float DeltaTime)
+{
+    // HorseStyles adds the wardrobe and look from its own HorseReady, before or after this feature's.
+    auto* Wardrobe = GetOwner()->FindComponentByClass<UHorseWardrobe>();
+    auto* Look = GetOwner()->FindComponentByClass<UHorseLookComponent>();
+    if (!bDressed)
+    {
+        if (!Wardrobe)
+        {
+            if (Waited > 10)
+            {
+                UE_LOG(LogTemp, Warning, TEXT("MeadowReview: no wardrobe on %s; list HorseStyles to stage outfits"), *GetOwner()->GetName());
+                bServer = false;
+            }
+            return;
+        }
+        if (Look)
+        {
+            Staged = Look->Look;
+            HorseLook::WearOutfit(Staged, Outfit);
+        }
+        bDressed = true;
+        UE_LOG(LogTemp, Display, TEXT("MeadowReview: dressed %s in outfit %x"), *GetOwner()->GetName(), Outfit);
+    }
+    // Put the staged look back over the rider's saved look until the hold ends.
+    bool bChanged = false;
+    if (Look && Look->Look != Staged)
+    {
+        Look->Look = Staged;
+        bChanged = true;
+    }
+    if (Wardrobe && Wardrobe->Outfit != Outfit)
     {
         Wardrobe->Outfit = Outfit;
-        UE_LOG(LogTemp, Display, TEXT("MeadowReview: dressed %s in outfit %x"), *GetOwner()->GetName(), Outfit);
-        SetComponentTickEnabled(false);
+        bChanged = true;
     }
-    else if (Waited > 10)
+    if (bChanged)
     {
-        UE_LOG(LogTemp, Warning, TEXT("MeadowReview: no wardrobe on %s; list HorseStyles to stage outfits"), *GetOwner()->GetName());
-        SetComponentTickEnabled(false);
+        GetOwner()->ForceNetUpdate();
+        if (Held > 0)
+            UE_LOG(LogTemp, Display, TEXT("MeadowReview: kept the staged outfit on %s over a saved look"), *GetOwner()->GetName());
+    }
+    Held += DeltaTime;
+    if (Held > StageHold)
+        bServer = false;
+}
+
+void UMeadowReviewDresser::TickAccept(float DeltaTime)
+{
+    auto* Horse = Cast<APawn>(GetOwner());
+    auto* Look = GetOwner()->FindComponentByClass<UHorseLookComponent>();
+    if (Waited > GiveUp || !Horse)
+    {
+        bAccept = false;
+        return;
+    }
+    if (!Look || !Horse->IsLocallyControlled())
+        return;
+    // Only a request the server is holding back keeps the shown look apart from the replicated one
+    // for this long; a normal round trip takes a fraction of a second.
+    Mismatch = Look->Displayed() == Look->Look ? 0 : Mismatch + DeltaTime;
+    // It may take more than one try if the request went out before the server had dressed the horse.
+    if (Mismatch > AcceptAfter)
+    {
+        Look->Request(Look->Look);
+        Mismatch = 0;
+        UE_LOG(LogTemp, Display, TEXT("MeadowReview: showing the staged look on this screen instead of the saved one"));
     }
 }
 
@@ -218,8 +294,8 @@ void UMeadowReviewCamera::TickComponent(float DeltaTime, ELevelTick TickType, FA
         return;
     }
     // Every HorseReady has run by the first tick, so Ride Naqeeb's chase settings are in place. Ride
-    // Naqeeb rewrites TargetOffset.Z each frame for its landing dip, so the capture raises the boom
-    // itself by the difference instead, and keeps the yaw, pitch and field of view.
+    // Naqeeb sets TargetOffset once and drives SocketOffset each frame, so the capture leaves both to
+    // it, raises the boom itself by the difference, and keeps the yaw, pitch and field of view.
     const review::Camera Chase, Capture = review::captureCamera();
     USpringArmComponent* Boom = Horse->GetBoom();
     Boom->TargetArmLength = float(Capture.arm);
