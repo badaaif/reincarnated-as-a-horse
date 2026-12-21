@@ -112,8 +112,14 @@ void AGenerationField::Rebuild()
     Next.preset = genfield::Preset(Preset);
     Next.layout.patchesX = Patches.X;
     Next.layout.patchesY = Patches.Y;
+    if (const UGenerationFieldFeature* Feature = GetWorld() ? GetWorld()->GetSubsystem<UGenerationFieldFeature>() : nullptr;
+        Feature && !Feature->ApplySource(Next))
+    {
+        UE_LOG(LogTemp, Display, TEXT("GenerationField waiting for its ground source"));
+        return;
+    }
     if (bBuilt && Next.seed == Field.seed && Next.preset == Field.preset && Next.layout.patchesX == Field.layout.patchesX &&
-        Next.layout.patchesY == Field.layout.patchesY)
+        Next.layout.patchesY == Field.layout.patchesY && Next.ground == Field.ground)
         return;
     if (const std::string Error = genfield::validate(Next); !Error.empty())
     {
