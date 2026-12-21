@@ -41,6 +41,10 @@ public:
     UAnimSequence* CurrentClip() const { return Clip; }
     float CurrentTime() const { return Time; }
 
+    // Degrees the head turns about the up axis at the poll. Other slices set it each frame
+    // (SpinJump); RideNaqeeb never changes it.
+    float HeadSpin = 0;
+
     UPROPERTY()
     TObjectPtr<URideNaqeebFeature> Feature;
 
@@ -50,6 +54,8 @@ private:
     UPROPERTY()
     TObjectPtr<UAnimSequence> Clip;
 
+    float TakeoffZ = 0, AirT = 0;
+    bool bKnowTakeoff = false;
     Riding::FBlend Blend;
     Riding::FImpact Impact;
     Riding::FSpring Swing;

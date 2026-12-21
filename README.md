@@ -46,6 +46,12 @@ blender -b Art/Naqeeb-Diorama.blend --python-exit-code 1 -P Tools/RideNaqeeb/exp
   -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
 ```
 
+## Spin jump
+
+Double-tap Space while moving. The first tap jumps as usual. A second tap within 0.3 s, while Naqeeb is still rising, lifts the jump to about 2 m, and Naqeeb's head spins once on the neck. Friends see the jump and the spin. A late tap, a tap after the top of the jump, a tap while standing still or a second boost gives an ordinary jump. The SpinJump feature is on by default and sets the head angle through RideNaqeeb's `HeadSpin`.
+
+Run `./Tools/test-unit.sh HorseGame.SpinJump` for the rules and `./Tools/test-server.sh SpinJumpProbe` for a double tap, a late tap and a refused boost on the ground, seen from both clients.
+
 ## Low-poly Naqeeb
 
 Open [Naqeeb-Diorama.blend](Art/Naqeeb-Diorama.blend) in Blender 5.2 and press Space, or [watch the preview](Media/Naqeeb-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.

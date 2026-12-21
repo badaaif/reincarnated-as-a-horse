@@ -14,6 +14,7 @@ struct FNaqeebPose
     float Weights[6] = {0, 0, 0, 0, 0, 1};
     float TailSwing = 0; // degrees about the up axis, spread along the tail
     float TailLift = 0; // degrees, positive raises the tail
+    float HeadSpin = 0; // degrees about the up axis, turning the head at the poll
 };
 
 struct FNaqeebAnimProxy : public FAnimInstanceProxy

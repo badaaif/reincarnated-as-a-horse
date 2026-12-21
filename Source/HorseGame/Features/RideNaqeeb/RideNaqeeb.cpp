@@ -72,18 +72,36 @@ void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponen
     float Position = 0;
     float Height = 0;
     const bool bFalling = Movement->IsFalling() && Movement->JumpZVelocity > 0;
+    const float Z = Horse->GetActorLocation().Z;
+    const float Rising = Velocity.Z;
     if (bFalling)
     {
-        // Match the authored airborne frames to the capsule's vertical velocity,
+        // Match the authored airborne frames to the capsule's height and vertical velocity,
         // including peers that first become visible partway through a jump.
-        const float Launch = Movement->JumpZVelocity;
-        const float T = FMath::Clamp((Launch - Velocity.Z) / (2 * Launch), 0., 1.);
+        const float Authored = Movement->JumpZVelocity;
+        const float Gravity = FMath::Max(1.f, -Movement->GetGravityZ());
+        if (!bKnowTakeoff)
+        {
+            // First seen in the air: assume an ordinary jump from a floor below.
+            TakeoffZ = Z - FMath::Max(0.f, Authored * Authored - Rising * Rising) / (2 * Gravity);
+            bKnowTakeoff = true;
+        }
+        // Launch speed of the symmetric arc through this height and velocity. It stays at the
+        // authored speed for an ordinary jump and rises after a boost in the air (SpinJump).
+        const float Launch = FMath::Max(Authored, FMath::Sqrt(FMath::Max(0.f, Rising * Rising + 2 * Gravity * (Z - TakeoffZ))));
+        // Never step back through the takeoff frames when a boost lengthens the arc.
+        AirT = FMath::Max(Impact.Air ? AirT : 0.f, FMath::Clamp((Launch - Rising) / (2 * Launch), 0.f, 1.f));
         Want = Jump;
-        Position = (4 + 23 * T) / 30;
-        // The Blender pelvis already follows a ballistic arc.
-        Height = 2 * Launch * Launch * T * (1 - T) / FMath::Max(1.f, -Movement->GetGravityZ());
+        Position = (4 + 23 * AirT) / 30;
+        // The Blender pelvis already follows the authored arc. The capsule carries any extra height.
+        Height = 2 * Authored * Authored * AirT * (1 - AirT) / Gravity;
     }
-    else if (Speed > 1)
+    else
+    {
+        TakeoffZ = Z;
+        bKnowTakeoff = true;
+    }
+    if (!bFalling && Speed > 1)
     {
         Want = Feature->Clips[static_cast<int32>(Horse->Gait)];
         const float Rate = Riding::FBlend::PlayRate(Speed, AHorseRunner::GaitSpeed(Horse->Gait));
@@ -107,6 +125,7 @@ void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponen
         FMemory::Memcpy(Pose.Weights, Blend.Weights, sizeof(Pose.Weights));
         Pose.TailSwing = Swing.Value;
         Pose.TailLift = Lift + Cue;
+        Pose.HeadSpin = HeadSpin;
     }
     Super::TickComponent(Delta, TickType, Tick);
 }
