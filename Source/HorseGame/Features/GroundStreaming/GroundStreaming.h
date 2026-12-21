@@ -303,6 +303,7 @@ struct TileBuild
     std::vector<genfield::Vertex> visual;   // World-space flat-shaded triangles, or empty.
     std::vector<Boulder> boulders;          // After the job's removals.
     uint64_t checksum = 0;                  // Collision heights and boulders. Equal on every peer.
+    uint64_t surface = 0;                   // Collision heights only, so an adapter can skip recooking a boulder-only change.
     bool cancelled = false;
     std::string error;
 };
@@ -334,6 +335,7 @@ inline TileBuild build(const Job& job)
         if (!out.collision.ok())
             return out.error = out.collision.error, out;
         out.hasCollision = true;
+        out.surface = genfield::checksum(out.collision);
         out.checksum = solidsChecksum(out.collision, out.boulders);
     }
     if (job.level >= 0)
@@ -498,8 +500,8 @@ public:
             if (config_.visuals)
             {
                 const int64_t d = viewTile ? distance(k, *viewTile) : t.nearest;
-                const int64_t far = d > config_.nearDetail ? std::min<int64_t>(d - config_.nearDetail, kMaxLevel) : 0;
-                t.wantLevel = static_cast<int>(std::min<int64_t>(config_.detailBias + far, kMaxLevel));
+                const int64_t coarser = d > config_.nearDetail ? std::min<int64_t>(d - config_.nearDetail, kMaxLevel) : 0;
+                t.wantLevel = static_cast<int>(std::min<int64_t>(config_.detailBias + coarser, kMaxLevel));
             }
             const bool needs = t.required && (staleCollision(t) || staleVisual(t));
             if (t.job == JobState::None && needs)

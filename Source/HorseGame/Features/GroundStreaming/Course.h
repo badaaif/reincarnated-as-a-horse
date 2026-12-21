@@ -30,10 +30,17 @@ inline genfield::Field field(uint64_t seed = 73)
 }
 
 // server: collision for every rider and no meshes. A client also builds meshes, at its own detail.
+// The server looks a second further ahead than any client (same radius), so its required set
+// always contains a client's for the same riders, and it builds collision only, so it leads: a
+// client never has ground where the server still has a blocker, which would correct the horse.
+inline constexpr double kServerExtraLookahead = 1.0;
+
 inline streaming::Config config(bool server, int detailBias = 0)
 {
     streaming::Config c;
     c.visuals = !server;
+    if (server)
+        c.lookahead += kServerExtraLookahead;
     c.detailBias = detailBias;
     c.bounded = true;
     c.bounds = {0, 0, 10, 3};

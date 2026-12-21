@@ -4,8 +4,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "EngineUtils.h"
-#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -24,10 +24,12 @@ FGroundStreamingOptions FGroundStreamingOptions::FromCommandLine(const TCHAR* Co
     FParse::Value(CommandLine, TEXT("GroundApplyPerFrame="), O.ApplyPerFrame);
     FParse::Value(CommandLine, TEXT("GroundSlowLoad="), O.SlowLoad);
     FParse::Value(CommandLine, TEXT("GroundReseedAfter="), O.ReseedAfter);
+    FParse::Value(CommandLine, TEXT("GroundApplyBudgetMs="), O.ApplyBudgetMs);
     O.bTestEdit = FParse::Param(CommandLine, TEXT("GroundTestEdit"));
     O.DetailBias = FMath::Clamp(O.DetailBias, 0, streaming::kMaxLevel);
     O.ApplyPerFrame = FMath::Clamp(O.ApplyPerFrame, 1, 16);
     O.SlowLoad = FMath::Clamp(O.SlowLoad, 0.f, 10.f);
+    O.ApplyBudgetMs = FMath::Clamp(O.ApplyBudgetMs, 0.5f, 100.f);
     return O;
 }
 
@@ -55,7 +57,21 @@ FIntPoint GroundStreamingPoint(streaming::TileKey Key)
 {
     return FIntPoint(static_cast<int32>(Key.x), static_cast<int32>(Key.y));
 }
+
+// Same name on every peer for the same tile, so the component is net-addressable.
+FName GroundStreamingPartName(const TCHAR* Part, FIntPoint Point)
+{
+    return FName(*FString::Printf(TEXT("Ground%s_%d_%d"), Part, Point.X, Point.Y));
+}
+
+constexpr double GroundStreamingWarmUp = 5;       // Seconds before apply times and snaps count.
+constexpr double GroundStreamingSnapCm = 50;      // A local jump this far beyond its velocity counts as a snap.
 } // namespace
+
+bool AGroundStreaming::Owns(const UPrimitiveComponent* Component) const
+{
+    return Component && Component->GetOwner() == this;
+}
 
 AGroundStreaming::AGroundStreaming()
 {
@@ -111,8 +127,9 @@ void AGroundStreaming::BeginPlay()
         }
     // A late joiner receives the edits before BeginPlay.
     ApplyReplicatedEdits();
-    UE_LOG(LogTemp, Display, TEXT("GroundStreaming started seed %u detail %d apply %d per frame slow load %.2f s on %s"), Seed,
-           Options.DetailBias, Options.ApplyPerFrame, Options.SlowLoad, GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"));
+    UE_LOG(LogTemp, Display, TEXT("GroundStreaming started seed %u detail %d apply %d per frame (budget %.1f ms) slow load %.2f s on %s"),
+           Seed, Options.DetailBias, Options.ApplyPerFrame, Options.ApplyBudgetMs, Options.SlowLoad,
+           GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"));
 }
 
 void AGroundStreaming::EndPlay(const EEndPlayReason::Type Reason)
@@ -176,12 +193,15 @@ void AGroundStreaming::Tick(float DeltaSeconds)
             Seed += 1;
             OnRep_Seed();
         }
-        const streamcourse::TestEdit Edit = streamcourse::testEdit(Stream->field());
-        const streaming::TileState* Tile = Stream->tile(Edit.tile);
-        if (Options.bTestEdit && !bEdited && Edit.id && Tile && Tile->hasCollision)
+        if (Options.bTestEdit && !bEdited)
         {
-            bEdited = true;
-            RemoveBoulder(Edit.tile, Edit.id);
+            const streamcourse::TestEdit Edit = streamcourse::testEdit(Stream->field());
+            const streaming::TileState* Tile = Stream->tile(Edit.tile);
+            if (Edit.id && Tile && Tile->hasCollision)
+            {
+                bEdited = true;
+                RemoveBoulder(Edit.tile, Edit.id);
+            }
         }
     }
 
@@ -200,14 +220,22 @@ void AGroundStreaming::Tick(float DeltaSeconds)
     for (streaming::Job& Job : Stream->dispatch())
         Launch(MoveTemp(Job));
 
-    TArray<streaming::TileBuild> Done;
+    std::vector<streaming::TileBuild> Done;
     {
+        const double Clock = FPlatformTime::Seconds();
         FScopeLock Lock(&Mailbox->Lock);
-        Done = MoveTemp(Mailbox->Done);
-        Mailbox->Done.Reset();
+        std::vector<FFinished> Waiting;
+        for (FFinished& Finished : Mailbox->Done)
+        {
+            if (Finished.NotBefore <= Clock)
+                Done.push_back(std::move(Finished.Build));
+            else
+                Waiting.push_back(std::move(Finished));
+        }
+        Mailbox->Done = std::move(Waiting);
     }
     for (streaming::TileBuild& Built : Done)
-        Stream->complete(MoveTemp(Built));
+        Stream->complete(std::move(Built));
 
     const double Start = FPlatformTime::Seconds();
     for (const streaming::Apply& Apply : Stream->apply())
@@ -217,8 +245,18 @@ void AGroundStreaming::Tick(float DeltaSeconds)
         else
             Place(Apply);
     }
-    WorstApplyMs = FMath::Max(WorstApplyMs, (FPlatformTime::Seconds() - Start) * 1000);
+    const double ApplyMs = (FPlatformTime::Seconds() - Start) * 1000;
+    WorstApplyMs = FMath::Max(WorstApplyMs, ApplyMs);
+    if (Now > GroundStreamingWarmUp)
+    {
+        if (ApplyMs > Options.ApplyBudgetMs && ApplyMs > PeakApply)
+            UE_LOG(LogTemp, Warning, TEXT("GroundStreaming apply over budget: %.2f ms against %.1f ms on %s"), ApplyMs,
+                   Options.ApplyBudgetMs, GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"));
+        PeakApply = FMath::Max(PeakApply, ApplyMs);
+    }
     UpdateBlockers(Riders);
+    if (GetNetMode() == NM_Client)
+        CountSnaps(*World, DeltaSeconds);
     if (Now >= NextReport)
     {
         NextReport = Now + 2;
@@ -226,50 +264,82 @@ void AGroundStreaming::Tick(float DeltaSeconds)
     }
 }
 
+void AGroundStreaming::CountSnaps(const UWorld& World, float DeltaSeconds)
+{
+    const AHorseRunner* Local = nullptr;
+    for (TActorIterator<AHorseRunner> It(const_cast<UWorld*>(&World)); It; ++It)
+        if (It->IsLocallyControlled())
+        {
+            Local = *It;
+            break;
+        }
+    if (!Local)
+    {
+        bHaveLocal = false;
+        return;
+    }
+    const FVector At = Local->GetActorLocation();
+    if (bHaveLocal && World.GetTimeSeconds() > GroundStreamingWarmUp && DeltaSeconds < 0.1f)
+    {
+        const FVector Expected = LastLocal + LastLocalVelocity * DeltaSeconds;
+        if (FVector::Dist2D(At, Expected) > GroundStreamingSnapCm)
+            ++SnapCount;
+    }
+    LastLocal = At;
+    LastLocalVelocity = Local->GetVelocity();
+    bHaveLocal = true;
+}
+
 void AGroundStreaming::Launch(streaming::Job Job)
 {
-    UE::Tasks::Launch(UE_SOURCE_LOCATION, [Job = MoveTemp(Job), Box = Mailbox, Delay = Options.SlowLoad]() {
-        if (Delay > 0)
-            FPlatformProcess::Sleep(Delay); // Forced slow load, for the stall test only.
-        streaming::TileBuild Built = streaming::build(Job);
-        FScopeLock Lock(&Box->Lock);
-        Box->Done.Add(MoveTemp(Built));
-    });
+    // The forced slow load holds the finished result back instead of sleeping on a worker, so it
+    // never starves the engine's own tasks.
+    const double NotBefore = FPlatformTime::Seconds() + Options.SlowLoad;
+    UE::Tasks::Launch(
+        UE_SOURCE_LOCATION,
+        [Job = MoveTemp(Job), Box = Mailbox, NotBefore]() {
+            streaming::TileBuild Built = streaming::build(Job);
+            FScopeLock Lock(&Box->Lock);
+            Box->Done.push_back({std::move(Built), NotBefore});
+        },
+        UE::Tasks::ETaskPriority::BackgroundNormal);
 }
 
 FGroundStreamingTile& AGroundStreaming::Acquire(streaming::TileKey Key)
 {
-    if (FGroundStreamingTile* Existing = Tiles.Find(GroundStreamingPoint(Key)))
+    const FIntPoint Point = GroundStreamingPoint(Key);
+    if (FGroundStreamingTile* Existing = Tiles.Find(Point))
         return *Existing;
     FGroundStreamingTile Parts;
-    if (Pool.Num() > 0)
-        Parts = Pool.Pop(EAllowShrinking::No);
-    else
-    {
-        Parts.Collision = NewObject<UProceduralMeshComponent>(this);
-        Parts.Collision->SetupAttachment(GetRootComponent());
-        // Cook on the game thread, so the new collision exists in the frame the old one goes.
-        Parts.Collision->bUseAsyncCooking = false;
-        Parts.Collision->bUseComplexAsSimpleCollision = true;
-        Parts.Collision->SetCollisionProfileName(TEXT("BlockAll"));
-        Parts.Collision->SetHiddenInGame(true);
-        Parts.Collision->SetCastShadow(false);
-        Parts.Collision->RegisterComponent();
+    // Named after the tile and net-addressable before registering, so the server and every client
+    // can refer to the same component when a horse stands on it.
+    Parts.Collision = NewObject<UProceduralMeshComponent>(this, GroundStreamingPartName(TEXT("Collision"), Point));
+    Parts.Collision->SetNetAddressable();
+    Parts.Collision->SetupAttachment(GetRootComponent());
+    // Cook on the game thread, so the new collision exists in the frame the old one goes.
+    Parts.Collision->bUseAsyncCooking = false;
+    Parts.Collision->bUseComplexAsSimpleCollision = true;
+    Parts.Collision->SetCollisionProfileName(TEXT("BlockAll"));
+    Parts.Collision->SetGenerateOverlapEvents(false);
+    Parts.Collision->SetHiddenInGame(true);
+    Parts.Collision->SetCastShadow(false);
+    Parts.Collision->RegisterComponent();
 
-        Parts.Visual = NewObject<UProceduralMeshComponent>(this);
-        Parts.Visual->SetupAttachment(GetRootComponent());
-        Parts.Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Parts.Visual->RegisterComponent();
+    Parts.Visual = NewObject<UProceduralMeshComponent>(this, GroundStreamingPartName(TEXT("Visual"), Point));
+    Parts.Visual->SetupAttachment(GetRootComponent());
+    Parts.Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Parts.Visual->RegisterComponent();
 
-        Parts.Boulders = NewObject<UInstancedStaticMeshComponent>(this);
-        Parts.Boulders->SetupAttachment(GetRootComponent());
-        Parts.Boulders->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-        Parts.Boulders->SetCollisionProfileName(TEXT("BlockAll"));
-        if (Stone)
-            Parts.Boulders->SetMaterial(0, Stone);
-        Parts.Boulders->RegisterComponent();
-    }
-    return Tiles.Add(GroundStreamingPoint(Key), Parts);
+    Parts.Boulders = NewObject<UInstancedStaticMeshComponent>(this, GroundStreamingPartName(TEXT("Boulders"), Point));
+    Parts.Boulders->SetNetAddressable();
+    Parts.Boulders->SetupAttachment(GetRootComponent());
+    Parts.Boulders->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+    Parts.Boulders->SetCollisionProfileName(TEXT("BlockAll"));
+    Parts.Boulders->SetGenerateOverlapEvents(false);
+    if (Stone)
+        Parts.Boulders->SetMaterial(0, Stone);
+    Parts.Boulders->RegisterComponent();
+    return Tiles.Add(Point, Parts);
 }
 
 void AGroundStreaming::Place(const streaming::Apply& Apply)
@@ -283,9 +353,15 @@ void AGroundStreaming::Place(const streaming::Apply& Apply)
     const TArray<FProcMeshTangent> NoTangents;
     if (Apply.collision)
     {
-        // Replacing section 0 swaps the old collision for the new one within this call.
-        GroundStreamingMesh::ToSection(Built.collision.vertices, Vertices, Triangles, Normals, Colours);
-        Parts.Collision->CreateMeshSection(0, Vertices, Triangles, Normals, NoUVs, Colours, NoTangents, true);
+        // Replacing section 0 swaps the old collision for the new one within this call. An edit
+        // that only removes a boulder leaves the heights alone, so skip the recook.
+        if (!Parts.bLive || Parts.Surface != Built.surface)
+        {
+            GroundStreamingMesh::ToSection(Built.collision.vertices, Vertices, Triangles, Normals, Colours);
+            Parts.Collision->CreateMeshSection(0, Vertices, Triangles, Normals, NoUVs, Colours, NoTangents, true);
+            Parts.Surface = Built.surface;
+        }
+        Parts.bLive = true;
         Parts.Boulders->ClearInstances();
         TArray<FTransform> Stones;
         for (const streaming::Boulder& B : Built.boulders)
@@ -298,6 +374,7 @@ void AGroundStreaming::Place(const streaming::Apply& Apply)
     }
     if (Apply.visual)
     {
+        Parts.bLive = true;
         GroundStreamingMesh::ToSection(Built.visual, Vertices, Triangles, Normals, Colours);
         Parts.Visual->CreateMeshSection(0, Vertices, Triangles, Normals, NoUVs, Colours, NoTangents, false);
         if (Paint)
@@ -307,13 +384,14 @@ void AGroundStreaming::Place(const streaming::Apply& Apply)
 
 void AGroundStreaming::Release(streaming::TileKey Key)
 {
-    FGroundStreamingTile Parts;
-    if (!Tiles.RemoveAndCopyValue(GroundStreamingPoint(Key), Parts))
+    FGroundStreamingTile* Parts = Tiles.Find(GroundStreamingPoint(Key));
+    if (!Parts || !Parts->bLive)
         return;
-    Parts.Collision->ClearAllMeshSections();
-    Parts.Visual->ClearAllMeshSections();
-    Parts.Boulders->ClearInstances();
-    Pool.Add(Parts);
+    Parts->Collision->ClearAllMeshSections();
+    Parts->Visual->ClearAllMeshSections();
+    Parts->Boulders->ClearInstances();
+    Parts->Surface = 0;
+    Parts->bLive = false;
 }
 
 void AGroundStreaming::UpdateBlockers(const std::vector<streaming::Rider>& Riders)
@@ -363,11 +441,11 @@ void AGroundStreaming::Report()
     const streaming::Stats S = Stream->stats();
     UE_LOG(LogTemp, Display,
            TEXT("GroundStreaming resident %d (collision %d, bodies %d) required %d jobs queued %d running %d ready %d applied %llu "
-                "evicted %llu cancelled %llu stale %llu blockers %d worst apply %.2f ms on %s"),
+                "evicted %llu cancelled %llu stale %llu blockers %d worst apply %.2f ms peak %.2f ms snaps %d on %s"),
            int32(S.resident), int32(S.collisionTiles), int32(S.collisionBodies), int32(S.required), int32(S.queued), int32(S.running),
            int32(S.ready), static_cast<unsigned long long>(S.applied), static_cast<unsigned long long>(S.evicted),
            static_cast<unsigned long long>(S.cancelled), static_cast<unsigned long long>(S.rejectedStale), ActiveBlockers, WorstApplyMs,
-           GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"));
+           PeakApply, SnapCount, GetNetMode() == NM_Client ? TEXT("client") : TEXT("server"));
     WorstApplyMs = 0;
 }
 

@@ -45,5 +45,7 @@ done
 last=$(for f in host one two late; do grep -o 'GroundStreaming tile 3,2 solids [0-9a-f]* boulders [0-9]*' "$dir/$f" | tail -1; done | sort -u)
 test "$(echo "$last" | wc -l)" = 1 || { echo "the edited tile differs: $last" >&2; exit 1; }
 test "$(grep -o 'GroundStreaming tile 3,2 solids [0-9a-f]*' "$dir/late" | sort -u | wc -l)" = 1
+# The apply budget (-GroundApplyBudgetMs, default 8 ms) holds on every process after warm-up.
+if grep -H 'GroundStreaming apply over budget' "$dir"/{host,one,two,late}; then exit 1; fi
 grep -h 'GroundStreaming resident' "$dir"/{host,one,two,late} | tail -4
 echo "four processes agree on every tile; the late joiner kept the boulder removed ($last)"

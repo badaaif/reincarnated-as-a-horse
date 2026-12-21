@@ -7,6 +7,7 @@
 #include "GroundStreamingActor.generated.h"
 
 class UBoxComponent;
+class UPrimitiveComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UProceduralMeshComponent;
@@ -20,6 +21,7 @@ struct FGroundStreamingOptions
     float SlowLoad = 0;           // -GroundSlowLoad=0.6: seconds added to every build, to force stalls.
     bool bTestEdit = false;       // -GroundTestEdit: the server removes the course's test boulder.
     float ReseedAfter = 0;        // -GroundReseedAfter=30: the server moves to Seed + 1 once, after this many seconds.
+    float ApplyBudgetMs = 8;      // -GroundApplyBudgetMs=8: the most one frame's tile applies may take, after warm-up.
 
     static FGroundStreamingOptions FromCommandLine(const TCHAR* CommandLine);
 };
@@ -43,7 +45,9 @@ struct FGroundStreamingEdit
     uint64 Id = 0;
 };
 
-// One tile's components. Pooled: a retired tile's components return to the pool, cleared.
+// One tile's components. Each tile key gets its own set, named after the key and net-addressable,
+// so a horse standing on a tile replicates it as its movement base. The course has 30 tiles, so
+// sets are kept for the session: a retired tile's set is cleared and reused when the tile returns.
 USTRUCT()
 struct FGroundStreamingTile
 {
@@ -57,6 +61,9 @@ struct FGroundStreamingTile
 
     UPROPERTY()
     TObjectPtr<UInstancedStaticMeshComponent> Boulders = nullptr;
+
+    uint64 Surface = 0; // streaming::TileBuild::surface of the cooked collision, 0 when cleared.
+    bool bLive = false; // Holds an applied build.
 };
 
 // Streams the course's ground around every horse. The server replicates only the seed and the
@@ -89,6 +96,16 @@ public:
     double SurfaceZ(const FVector& World) const;
     // True off the course or on a tile whose collision is applied.
     bool HasGroundAt(const FVector& World) const { return !Stream || Stream->canStand(World.X, World.Y); }
+    // True for this actor's tile collision, boulders and blockers.
+    bool Owns(const UPrimitiveComponent* Component) const;
+
+    // Slowest frame of tile applies since warm-up, in ms, and this peer's budget for it.
+    double PeakApplyMs() const { return PeakApply; }
+    float ApplyBudgetMs() const { return Options.ApplyBudgetMs; }
+    // Client only: jumps of the local horse over 50 cm that its velocity does not explain, after
+    // warm-up. Server corrections show up here; a session where blockers or footing disagree
+    // between server and client would count them.
+    int32 Snaps() const { return SnapCount; }
 
 private:
     UPROPERTY(ReplicatedUsing = OnRep_Seed)
@@ -99,9 +116,6 @@ private:
 
     UPROPERTY()
     TMap<FIntPoint, FGroundStreamingTile> Tiles;
-
-    UPROPERTY()
-    TArray<FGroundStreamingTile> Pool;
 
     UPROPERTY()
     TArray<TObjectPtr<UBoxComponent>> Blockers;
@@ -127,18 +141,31 @@ private:
     FGroundStreamingTile& Acquire(streaming::TileKey Key);
     void UpdateBlockers(const std::vector<streaming::Rider>& Riders);
     void Report();
+    void CountSnaps(const UWorld& World, float DeltaSeconds);
 
-    // Finished builds, filled by background tasks and drained on the game thread.
+    // Finished builds, filled by background tasks and drained on the game thread once NotBefore
+    // has passed (the forced slow load). std::vector, not TArray: a TileBuild holds std::strings,
+    // which TArray's memmove relocation would corrupt.
+    struct FFinished
+    {
+        streaming::TileBuild Build;
+        double NotBefore = 0;
+    };
     struct FMailbox
     {
         FCriticalSection Lock;
-        TArray<streaming::TileBuild> Done;
+        std::vector<FFinished> Done;
     };
     TSharedPtr<FMailbox, ESPMode::ThreadSafe> Mailbox;
     TUniquePtr<streaming::Streamer> Stream;
     FGroundStreamingOptions Options;
     double NextReport = 0;
-    double WorstApplyMs = 0;
+    double WorstApplyMs = 0; // Since the last report.
+    double PeakApply = 0;    // Since warm-up, never reset.
+    int32 SnapCount = 0;
+    FVector LastLocal = FVector::ZeroVector;
+    FVector LastLocalVelocity = FVector::ZeroVector;
+    bool bHaveLocal = false;
     int32 ActiveBlockers = 0;
     bool bReseeded = false;
     bool bEdited = false;

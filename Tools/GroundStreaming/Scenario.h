@@ -95,6 +95,7 @@ struct Report
 {
     std::vector<std::string> failures;
     uint64_t ticks = 0, held = 0;
+    uint64_t serverLag = 0; // Ticks a rider's own client had ground ahead but the server did not: a correction in a real session.
     uint64_t editTile = 0, editId = 0, editEvictions = 0, editRebuilds = 0;
     bool edited = false, lateJoined = false;
     size_t serverMaxResident = 0, maxPending = 0, maxApplied = 0, maxTiles = 0;
@@ -253,6 +254,8 @@ inline Report run(const Options& o)
             const double move = std::min(step, d);
             const double nx = h.x + dx / d * move, ny = h.y + dy / d * move;
             Peer& own = peers[h.id];
+            if (own.streamer.canStand(nx, ny) && !srv.streamer.canStand(nx, ny))
+                ++rep.serverLag;
             if (!srv.streamer.canStand(nx, ny) || !own.streamer.canStand(nx, ny))
             {
                 ++h.held, h.vx = h.vy = 0;

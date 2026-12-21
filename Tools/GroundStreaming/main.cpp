@@ -44,9 +44,9 @@ int main(int argc, char** argv)
         return 0;
     }
     const streamcourse::Report r = streamcourse::run(o);
-    std::printf("\n%llu ticks (%.1f s), held %llu ticks (%.1f s) at the edge of missing ground\n",
+    std::printf("\n%llu ticks (%.1f s), held %llu ticks (%.1f s) at the edge of missing ground, server behind a client %llu ticks\n",
                 static_cast<unsigned long long>(r.ticks), double(r.ticks) / o.tickRate, static_cast<unsigned long long>(r.held),
-                double(r.held) / o.tickRate);
+                double(r.held) / o.tickRate, static_cast<unsigned long long>(r.serverLag));
     std::printf("server: max resident %zu, evicted %llu; all peers: max running+ready %zu, max applied per tick %zu, most tiles tracked %zu\n",
                 r.serverMaxResident, static_cast<unsigned long long>(r.evicted), r.maxPending, r.maxApplied, r.maxTiles);
     std::printf("cancelled %llu, refused cancelled %llu, refused stale %llu, stale applied %llu, over budget %llu\n",

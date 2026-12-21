@@ -77,10 +77,10 @@ bool FGroundStreamingCancel::RunTest(const FString& Parameters)
     return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundStreamingEdit, "HorseGame.GroundStreaming.RemovedBoulderStaysGone",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGroundStreamingRemovedBoulderTest, "HorseGame.GroundStreaming.RemovedBoulderStaysGone",
                                  EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
-bool FGroundStreamingEdit::RunTest(const FString& Parameters)
+bool FGroundStreamingRemovedBoulderTest::RunTest(const FString& Parameters)
 {
     const genfield::Field Field = streamcourse::field();
     const streamcourse::TestEdit Edit = streamcourse::testEdit(Field);

@@ -267,6 +267,31 @@ static void detailNeverChangesCollision()
     CHECK(compared == 9 && differentLevels == compared);
 }
 
+static void serverRingContainsTheClients()
+{
+    std::puts("the server requires every tile a client requires for the same riders, plus its longer lookahead");
+    const genfield::Field f = streamcourse::field();
+    size_t extra = 0, checked = 0;
+    for (double vx : {-772.0, 0.0, 772.0})
+        for (double x : {-4600.0, -1800.0, 0.0, 2600.0, 4600.0})
+        {
+            streaming::Streamer server(streamcourse::config(true), f), client(streamcourse::config(false), f);
+            const std::vector<streaming::Rider> riders{{1, x, streamcourse::pathY(f, x), vx, 0}, {2, -x, streamcourse::pathY(f, -x), -vx, 0}};
+            server.update(riders);
+            client.update(riders);
+            for (const auto& [k, t] : client.tiles())
+                if (t.required)
+                {
+                    const streaming::TileState* s = server.tile(k);
+                    CHECK(s && s->required);
+                    ++checked;
+                }
+            for (const auto& [k, t] : server.tiles())
+                extra += t.required && !(client.tile(k) && client.tile(k)->required);
+        }
+    CHECK(checked > 0 && extra > 0);
+}
+
 static void courseRuns()
 {
     std::puts("the course: two riders split up, meet, swap ends and return, with a slow load and a late joiner");
@@ -289,6 +314,7 @@ static void normalLoadNeverHoldsAGallop()
     o.slowDelay = o.normalDelay;
     const streamcourse::Report r = streamcourse::run(o);
     CHECK(r.ok() && r.held == 0);
+    CHECK(r.serverLag == 0); // The server never trails a client, so nobody would be corrected.
 }
 
 static void footingUnderAnyDelay()
@@ -345,6 +371,7 @@ int main()
     editsSurviveRebuildsAndEviction();
     serverKeepsBothNeighbourhoods();
     detailNeverChangesCollision();
+    serverRingContainsTheClients();
     courseRuns();
     normalLoadNeverHoldsAGallop();
     footingUnderAnyDelay();

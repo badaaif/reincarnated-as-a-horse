@@ -10,8 +10,11 @@ class AGroundStreaming;
 // onto the course. The lower player id gallops east and the other west, so they split up; they
 // meet in the middle, each rides to the end the other visited (evicted by then) and both ride
 // home. Each copy checks its horse never falls through missing ground and stands on the streamed
-// surface whenever it is grounded on the course. The driving copy passes once its own ride is
-// complete and it has watched the peer finish too.
+// surface whenever it is grounded on the course. Its own horse must also never be grounded on a
+// tile this client has no collision for, nor stand on anything but the streamed ground (the arena
+// floor lies a few centimetres under the course, so sinking alone would miss missing ground). The
+// driving copy passes once its own ride is complete, it has watched the peer finish too, and no
+// frame's tile applies exceeded the apply budget (-GroundApplyBudgetMs, default 8 ms).
 //
 //   ./Tools/test-server.sh GroundStreaming GroundStreamingProbe
 //   Tools/GroundStreaming/test-session.sh     (adds a forced slow load, the test edit and a late joiner)
@@ -24,7 +27,8 @@ protected:
     virtual void Watch(AHorseRunner& Peer, float DeltaTime) override;
 
 private:
-    bool Track(const AGroundStreaming& Ground, AHorseRunner& Horse, double SinkLimit, double FloatLimit, float DeltaTime);
+    // bLocal: Horse is this process's own, so its floor and this client's collision are authoritative.
+    bool Track(const AGroundStreaming& Ground, AHorseRunner& Horse, double SinkLimit, double FloatLimit, float DeltaTime, bool bLocal);
 
     int32 Leg = 0;     // 0 onto the path, 1 first end, 2 middle, 3 other end, 4 back to the start line, 5 home, 6 done.
     float Side = 0;    // +1 rides east first, -1 west.

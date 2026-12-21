@@ -23,7 +23,7 @@ A bounded streaming experiment for P0 session 09 ([#72](https://github.com/fbal9
 - **Jobs.** Each tile has at most one job. Jobs start nearest first, with at most `maxJobs` running or waiting to apply. A tile that leaves the retain ring loses its job. A queued job is dropped and a running one is cancelled through a shared flag. Its result is refused.
 - **Stale results.** Every job carries a generation token (seed, version, epoch) and the tile's edit revision. A result from an older generation or revision is refused and the tile builds again.
 - **Footing.** Collision is replaced only when the new build is applied, in the same frame. A reseed or an edit therefore never removes the ground under a rider. Required tiles are never evicted. `blockers()` lists missing tiles next to riders, and the adapter fills each with an invisible box until its ground arrives, so a horse stops at the edge rather than falling.
-- **Server and clients.** The server builds collision around every rider and no meshes. A client builds collision around every rider too, plus meshes at its own detail level (`-GroundDetail=0..2`). Collision is always the full lattice, so every peer has the same solids.
+- **Server and clients.** The server builds collision around every rider and no meshes. It looks one second further ahead than any client with the same radius, so its required tiles always contain a client's for the same riders, and it builds collision only, so it leads. A client therefore never has ground where the server still has a blocker, which would correct the horse. The simulator counts those ticks (`server behind a client`) and the tests require none at the normal delay. A client builds collision around every rider too, plus meshes at its own detail level (`-GroundDetail=0..2`). Collision is always the full lattice, so every peer has the same solids.
 - **Detail without cracks.** Level 1 and level 2 meshes use 1 m and 2 m squares inside the tile. Every square on the tile's edge keeps all the 50 cm lattice points along that edge and fans from its centre. The edge is the same polyline at every level and matches the collision. The tests compare every edge segment.
 - **Edits.** `EditRecord` stores removed prop ids per tile. A job takes a copy, so a removed boulder is never part of a build, even after eviction and return. The server replicates the list, so a late joiner receives it. Edits are in memory only. Persistent saves belong with the [planet journal](../Planet/README.md) and [#31](https://github.com/fbal98/reincarnated-as-a-horse/issues/31).
 - **Budget.** `apply()` returns at most `applyPerTick` finished tiles. If a required tile arrives while the limit is full, a spare tile is retired first.
@@ -42,7 +42,15 @@ On the route, both riders leave the starts. Rider 1 gallops east and rider 2 wes
 | `lookahead` | 1.5 s | At a gallop (772 cm/s) this requires the tile after the next one before the rider enters the next. |
 | `maxResident` | 26 tiles | Two separated riders need at most 22. The course has 30, so eviction runs every lap. |
 | `maxJobs` | 4 | Running plus finished-but-unapplied. Bounds memory to 4 tile builds in flight. |
+| `lookahead` on the server | 2.5 s | One second more than clients, so the server's required set contains theirs. |
 | `applyPerTick` | 1 per frame | One collision cook (800 triangles) and one mesh per frame. **The real cost of a cook is unmeasured.** |
+| Apply budget | 8 ms per frame | `-GroundApplyBudgetMs=8`. After 5 s of warm-up, the slowest frame of tile applies must stay under it: the probe fails above it and `test-session.sh` fails on any `apply over budget` warning. 8 ms leaves 4.5 ms of an 80 FPS frame (12.5 ms) for everything else, so it catches a runaway cook, not the full frame budget; the rendered check measures that. |
+
+The Unreal adapter also logs, every 2 s, resident tiles, jobs, collision bodies, blockers, the worst and peak apply time and **snaps**: jumps of the local horse over 50 cm that its velocity doesn't explain. Server corrections show up there; it's a heuristic, not the engine's own correction count.
+
+Tile builds run at background priority. `-GroundSlowLoad` holds each finished result back for that many seconds instead of sleeping on a worker, so the forced stall never starves the engine's own tasks.
+
+Each tile key has its own collision, mesh and boulder components, named after the key and net-addressable, so a horse standing on a streamed tile replicates it as its movement base. They're kept for the session (30 at most) and cleared while the tile is away. A boulder-only edit doesn't recook the tile's collision.
 
 Offline, one tile build takes about 0.5 ms for collision plus a full-detail mesh, measured with g++ -O2 on this PC. Level 1 has 312 triangles and level 2 has 142, against 800 at full detail.
 

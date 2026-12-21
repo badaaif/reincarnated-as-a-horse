@@ -20,14 +20,18 @@ AHorseRunner* StreamProbePeer(UWorld* World, const AHorseRunner& Self)
 
 constexpr double StreamProbeEndX = 4200, StreamProbeMiddleX = 200, StreamProbeHomeY = -1500, StreamProbeLane = 70;
 
-bool StreamProbeOnCourse(const genfield::Layout& L, const FVector& At)
+bool StreamProbeOnCourse(const genfield::Layout& L, const FVector& At, double Inset = 0)
 {
-    return At.X > L.originX && At.X < L.originX + L.patchesX * L.patchSize && At.Y > L.originY &&
-           At.Y < L.originY + L.patchesY * L.patchSize;
+    return At.X > L.originX + Inset && At.X < L.originX + L.patchesX * L.patchSize - Inset && At.Y > L.originY + Inset &&
+           At.Y < L.originY + L.patchesY * L.patchSize - Inset;
 }
+
+// The course's outer 1.5 m fades to the arena floor; inside this inset only the course is ground.
+constexpr double StreamProbeFloorInset = 300;
 } // namespace
 
-bool UGroundStreamingProbe::Track(const AGroundStreaming& Ground, AHorseRunner& Horse, double SinkLimit, double FloatLimit, float DeltaTime)
+bool UGroundStreamingProbe::Track(const AGroundStreaming& Ground, AHorseRunner& Horse, double SinkLimit, double FloatLimit, float DeltaTime,
+                                  bool bLocal)
 {
     const streaming::Streamer* Stream = Ground.Streamer();
     if (!Stream)
@@ -58,10 +62,33 @@ bool UGroundStreamingProbe::Track(const AGroundStreaming& Ground, AHorseRunner& 
         return true;
     }
     Falling = 0;
-    // A simulated proxy can run ahead of this client's streaming, and during a reseed a tile keeps
-    // its old collision until the new one arrives. Measure the gap only on current ground.
+    if (bLocal)
+    {
+        // This client's own horse is grounded: it must have streamed collision under it here, and
+        // well inside the strip the floor it stands on must be the streamed ground.
+        if (!Stream->canStand(At.X, At.Y))
+        {
+            Fail(FString::Printf(TEXT("%s is grounded where this client has no streamed collision at %s"), *Horse.GetName(),
+                                 *At.ToString()));
+            return false;
+        }
+        const FFindFloorResult& Floor = Horse.GetCharacterMovement()->CurrentFloor;
+        if (Floor.bBlockingHit && StreamProbeOnCourse(Stream->field().layout, At, StreamProbeFloorInset) &&
+            !Ground.Owns(Floor.HitResult.GetComponent()))
+        {
+            const AActor* Under = Floor.HitResult.GetActor();
+            Fail(FString::Printf(TEXT("%s stands on %s instead of the streamed ground at %s"), *Horse.GetName(),
+                                 Under ? *Under->GetName() : TEXT("nothing"), *At.ToString()));
+            return false;
+        }
+    }
+    // A simulated proxy can run ahead of this client's streaming, so the watcher measures the gap
+    // only where this client has collision. During a reseed a tile keeps its old collision until
+    // the new one arrives, and the new seed's surface is not what the horse stands on, so skip it.
     const streaming::TileState* Tile = Stream->tile(streaming::tileAt(Stream->field(), At.X, At.Y));
-    if (!Tile || !Tile->hasCollision || Tile->collisionToken != Stream->token())
+    if (!bLocal && (!Tile || !Tile->hasCollision))
+        return true;
+    if (Tile && Tile->hasCollision && Tile->collisionToken != Stream->token())
         return true;
     const double Gap = Bottom - Surface;
     LowestGap = FMath::Min(LowestGap, Gap);
@@ -98,7 +125,7 @@ void UGroundStreamingProbe::Drive(AHorseRunner& Self, float DeltaTime)
                Side > 0 ? TEXT("east") : TEXT("west"));
     }
     // The capsule rests about 2 cm above a level floor and up to about 6 cm above a 25 degree face.
-    if (!Track(*Ground, Self, -3, 15, DeltaTime))
+    if (!Track(*Ground, Self, -3, 15, DeltaTime, true))
         return;
 
     const FVector At = Self.GetActorLocation();
@@ -139,10 +166,17 @@ void UGroundStreamingProbe::Drive(AHorseRunner& Self, float DeltaTime)
         const streaming::Stats S = Ground->Streamer()->stats();
         const auto* Watcher = Peer->FindComponentByClass<UGroundStreamingProbe>();
         if (Watcher && Watcher->GroundedSamples > 0 && Peer->GetActorLocation().Y > StreamProbeHomeY - 400)
+        {
+            if (Ground->PeakApplyMs() > Ground->ApplyBudgetMs())
+                return Fail(FString::Printf(TEXT("a frame's tile applies took %.2f ms, over the %.1f ms budget"), Ground->PeakApplyMs(),
+                                            Ground->ApplyBudgetMs()));
             return Pass(FString::Printf(TEXT("rode out and back over streamed ground (gap %.1f to %.1f cm, held %.1f s, waited %.1f s); "
-                                             "watched the peer (gap %.1f to %.1f cm); resident %d, evicted %llu, cancelled %llu"),
+                                             "watched the peer (gap %.1f to %.1f cm); resident %d, evicted %llu, cancelled %llu; "
+                                             "peak apply %.2f ms of %.1f ms; snaps %d"),
                                         LowestGap, HighestGap, Held, Waited, Watcher->LowestGap, Watcher->HighestGap, int32(S.resident),
-                                        static_cast<unsigned long long>(S.evicted), static_cast<unsigned long long>(S.cancelled)));
+                                        static_cast<unsigned long long>(S.evicted), static_cast<unsigned long long>(S.cancelled),
+                                        Ground->PeakApplyMs(), Ground->ApplyBudgetMs(), Ground->Snaps()));
+        }
     }
     if (Elapsed > 150)
         Fail(FString::Printf(TEXT("still on leg %d at %s after %.0f s"), Leg, *At.ToString(), Elapsed));
@@ -154,5 +188,5 @@ void UGroundStreamingProbe::Watch(AHorseRunner& Peer, float DeltaTime)
     if (!Ground)
         return;
     // Simulated proxies smooth between server updates, so allow a looser band than the rider.
-    Track(*Ground, Peer, -12, 35, DeltaTime);
+    Track(*Ground, Peer, -12, 35, DeltaTime, false);
 }
