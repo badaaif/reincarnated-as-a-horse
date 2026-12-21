@@ -25,6 +25,11 @@
 #include <string_view>
 #include <vector>
 
+#include "DetMath.h"
+
+// Every placement threshold below must round the same on every peer: no FMA contraction here.
+GENFIELD_EXACT_BEGIN
+
 namespace genfield
 {
 
@@ -188,7 +193,7 @@ inline double pathWeight(const Layout& l, double u, double v)
 
 inline double exclusionWeight(const Layout& l, double u, double v)
 {
-    const double d = std::hypot(u - l.keepOutX, v - l.keepOutY);
+    const double d = dm::hypot(u - l.keepOutX, v - l.keepOutY);
     return 1 - smoothstep(l.keepOutRadius - 20, l.keepOutRadius, d);
 }
 
@@ -201,7 +206,7 @@ inline double height(const Field& f, double x, double y)
         return l.baseZ;
     const double u = x - l.originX, v = y - l.originY;
     const double relief = l.relief * (0.7 * noise(f, kReliefA, x, y, 420) + 0.3 * noise(f, kReliefB, x, y, 170));
-    const double hill = l.hillHeight * smooth(1 - std::hypot(u - l.hillX, v - l.hillY) / l.hillRadius);
+    const double hill = l.hillHeight * smooth(1 - dm::hypot(u - l.hillX, v - l.hillY) / l.hillRadius);
     return l.baseZ + inside(l, u, v) * (relief * (1 - 0.75 * pathWeight(l, u, v)) + hill);
 }
 
@@ -210,7 +215,7 @@ inline Rgb hex(uint32_t c) { return {uint8_t(c >> 16), uint8_t(c >> 8), uint8_t(
 // Blend in display space, then store Pine Valley's Paint encoding: byte = 255 (c / 255)^1.42.
 inline Rgb paint(double r, double g, double b)
 {
-    auto enc = [](double c) { return static_cast<uint8_t>(std::lround(255 * std::pow(clamp01(c / 255), 1.42))); };
+    auto enc = [](double c) { return static_cast<uint8_t>(std::lround(255 * dm::pow(clamp01(c / 255), 1.42))); };
     return {enc(r), enc(g), enc(b)};
 }
 } // namespace detail
@@ -502,3 +507,5 @@ inline uint64_t checksum(const Surface& s)
 }
 
 } // namespace genfield
+
+GENFIELD_EXACT_END

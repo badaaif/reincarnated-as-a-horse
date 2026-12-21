@@ -113,4 +113,32 @@ bool FGenerationFieldSection::RunTest(const FString& Parameters)
     TestEqual(TEXT("Glowing vertices"), Glowing, 0);
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGenerationFieldLayout, "HorseGame.GenerationField.CallerLayoutRoundTrips",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGenerationFieldLayout::RunTest(const FString& Parameters)
+{
+    genfield::Layout Mine;
+    Mine.originX = -4800, Mine.originY = -4500, Mine.hillX = 5700, Mine.hillRadius = 1700, Mine.pathBend = 1800, Mine.relief = 6;
+    genfield::Layout Back;
+    TestTrue(TEXT("Unpacks its own packing"), GenerationFieldMesh::UnpackLayout(GenerationFieldMesh::PackLayout(Mine), Back));
+    TestTrue(TEXT("Every value survives"), GenerationFieldMesh::PackLayout(Back) == GenerationFieldMesh::PackLayout(Mine));
+    TestFalse(TEXT("Refuses a short array"), GenerationFieldMesh::UnpackLayout(TArray<double>{1, 2, 3}, Back));
+    TestFalse(TEXT("A caller layout differs from the default"),
+              GenerationFieldMesh::PackLayout(Mine) == GenerationFieldMesh::PackLayout(genfield::Layout()));
+    return true;
+}
+
 #endif
+
+// The same pinned digest as Tools/GenerationField/tests.cpp. A Windows or Mac build that rounds any
+// placement function differently from the Linux server fails here instead of desynchronising.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGenerationFieldDetMathGolden, "HorseGame.GenerationField.DetMathGolden",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FGenerationFieldDetMathGolden::RunTest(const FString&)
+{
+    const uint64 Got = genfield::dm::goldenHash();
+    TestEqual(TEXT("deterministic math digest"), Got, uint64(genfield::dm::kGoldenHash));
+    TestEqual(TEXT("hypot(3, 4)"), genfield::dm::hypot(3, 4), 5.0);
+    return true;
+}
