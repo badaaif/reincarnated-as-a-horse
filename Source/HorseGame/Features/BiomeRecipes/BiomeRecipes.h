@@ -36,6 +36,9 @@
 #include <optional>
 #include <tuple>
 
+// Placement thresholds must round the same on every peer: no FMA contraction (DetMath.h).
+GENFIELD_EXACT_BEGIN
+
 namespace biome
 {
 
@@ -366,7 +369,7 @@ inline double distance(const Footprint& f, double x, double y)
 {
     if (!f.box)
         return std::max(0.0, length(x - f.x, y - f.y) - f.radius);
-    const double a = f.yaw * kPi / 180, c = std::cos(a), s = std::sin(a);
+    const double a = f.yaw * kPi / 180, c = genfield::dm::cos(a), s = genfield::dm::sin(a);
     const double u = (x - f.x) * c + (y - f.y) * s, v = -(x - f.x) * s + (y - f.y) * c;
     return length(std::max(0.0, std::abs(u) - f.halfLength), std::max(0.0, std::abs(v) - f.halfWidth));
 }
@@ -383,7 +386,7 @@ inline bool overlaps(const Footprint& a, const Footprint& b, double gap)
         return distance(a, b.x, b.y) < b.radius + gap;
     auto axes = [](const Footprint& f) {
         const double r = f.yaw * kPi / 180;
-        return std::array<std::pair<double, double>, 2>{{{std::cos(r), std::sin(r)}, {-std::sin(r), std::cos(r)}}};
+        return std::array<std::pair<double, double>, 2>{{{genfield::dm::cos(r), genfield::dm::sin(r)}, {-genfield::dm::sin(r), genfield::dm::cos(r)}}};
     };
     auto extent = [&](const Footprint& f, std::pair<double, double> n) {
         const auto ax = axes(f);
@@ -816,3 +819,5 @@ inline uint64_t digest(const std::vector<Solid>& solids, uint64_t seed = 0)
 }
 
 } // namespace biome
+
+GENFIELD_EXACT_END
