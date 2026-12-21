@@ -117,6 +117,7 @@ bool FHorseLookSaveRoundTrip::RunTest(const FString&)
     FRandomStream Dice(7);
     auto* Save = Cast<UHorseLookSave>(UGameplayStatics::CreateSaveGameObject(UHorseLookSave::StaticClass()));
     Save->Look = HorseLook::Random(Dice);
+    Save->Look.bClassic = true;
     TArray<uint8> Bytes;
     if (!TestTrue(TEXT("Saved"), UGameplayStatics::SaveGameToMemory(Save, Bytes)))
         return false;
