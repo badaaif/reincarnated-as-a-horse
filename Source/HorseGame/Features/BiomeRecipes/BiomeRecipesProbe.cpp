@@ -33,7 +33,10 @@ void UBiomeRecipesProbe::Track(const ABiomeRecipes& Biome, const AHorseRunner& H
     bBefore |= U < D.BlendFrom;
     bAfter |= U > D.BlendTo;
     if (U > D.BlendFrom + 100 && U < D.BlendTo - 100)
+    {
         SlowestInBlend = FMath::Min(SlowestInBlend, double(Horse.GetVelocity().Size2D()));
+        ++BlendSamples;
+    }
 }
 
 void UBiomeRecipesProbe::Drive(AHorseRunner& Self, float DeltaTime)
@@ -103,12 +106,15 @@ void UBiomeRecipesProbe::Drive(AHorseRunner& Self, float DeltaTime)
     }
     if (!Crossed())
         return Fail(TEXT("finished without crossing the whole transect along the path"));
+    if (BlendSamples < 5)
+        return Fail(FString::Printf(TEXT("only %d speed samples inside the blend; the speed check needs at least 5"), BlendSamples));
     if (SlowestInBlend < 0.6 * AHorseRunner::GaitSpeed(EHorseGait::Gallop))
         return Fail(FString::Printf(TEXT("slowed to %.0f cm/s inside the blend"), SlowestInBlend));
     const auto* Watcher = Peer->FindComponentByClass<UBiomeRecipesProbe>();
     if (Watcher && Watcher->Crossed())
-        Pass(FString::Printf(TEXT("crossed the transect %s at a gallop (slowest %.0f cm/s), watched the peer cross the other way; %d solids match the server (%016llx)"),
-                             Role == 0 ? TEXT("outward") : TEXT("homeward"), SlowestInBlend, Biome->SolidCount(),
+        Pass(FString::Printf(TEXT("crossed the %s %s at a gallop (slowest %.0f cm/s over %d samples), watched the peer cross the other way; %d solids match the server (%016llx)"),
+                             Biome->Definition().To == BiomeRecipesArt::NoPreset ? TEXT("single-preset stretch") : TEXT("transect"),
+                             Role == 0 ? TEXT("outward") : TEXT("homeward"), SlowestInBlend, BlendSamples, Biome->SolidCount(),
                              (unsigned long long)Biome->SolidDigest()));
     else if (Elapsed > 60)
         Fail(TEXT("the peer never crossed the transect"));

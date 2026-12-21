@@ -92,9 +92,11 @@ Seed 73, `build/biome-recipes <preset> 73 2x2`:
 | Recipe | Trees | Rocks | Deadwood | Understory | Stones | Grass | Flowers | Solids | Canopy |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Alpine meadow | 4 | 5 | 3 | 30 | 120 | 3,434 | 350 | 11 | 7% |
-| Pine forest | 10 | 2 | 9 | 92 | 47 | 1,880 | 23 | 21 | 26% |
-| Dry grassland | 1 | 11 | 0 | 13 | 385 | 962 | 23 | 12 | 2% |
-| Meadow to forest | 5 | 3 | 7 | 59 | 85 | 2,775 | 198 | 14 | 10% |
+| Pine forest | 17 | 3 | 7 | 95 | 45 | 1,802 | 25 | 24 | 31% |
+| Dry grassland | 1 | 10 | 0 | 13 | 386 | 964 | 23 | 11 | 3% |
+| Meadow to forest | 8 | 3 | 7 | 59 | 83 | 2,702 | 189 | 16 | 15% |
+
+These counts follow WoodlandCover's phased spacing (#78) and RockCover's tighter neighbourhood (#75), so the pine forest now grows denser.
 
 The tool also prints each layer's rejections by reason. Along a 60 × 20 m transect from meadow to grassland, the dry-grass share per 10 m band runs 0.00, 0.01, 0.13, 0.37, 0.84, 1.00. On the small fixture the tree counts are low, because the path and its clearance take most of the ground.
 
@@ -115,8 +117,9 @@ In the engine, enable `BiomeRecipes` **instead of** `MeadowCover`, `RockCover` a
 
 ```sh
 ./Tools/test-unit.sh HorseGame.BiomeRecipes
-./Tools/test-server.sh GenerationField BiomeRecipes BiomeRecipesProbe
-./Tools/BiomeRecipes/test-session.sh                # two riders from opposite ends, a late joiner, one digest
+./Tools/BiomeRecipes/test-session.sh                # the transect test: AlpineMeadow to PineForest, two riders from opposite ends, a late joiner, one digest
+BLEND_TO=DryGrassland ./Tools/BiomeRecipes/test-session.sh
+./Tools/test-server.sh GenerationField BiomeRecipes BiomeRecipesProbe   # single preset only: test-server.sh can't pass -BiomeBlendTo
 ./Tools/server.sh run -PastureFeatures=GenerationField,BiomeRecipes -BiomePreset=PineForest
 ./Tools/server.sh run -PastureFeatures=GenerationField,BiomeRecipes -BiomePreset=AlpineMeadow -BiomeBlendTo=DryGrassland -BiomeBlend=300:1700
 ./Tools/server.sh join 127.0.0.1:7777 -PastureFeatures=GenerationField,BiomeRecipes
@@ -128,7 +131,7 @@ The server reads these flags and replicates them once:
 - `-BiomeBlend=from:to` (field-local cm, default 300:1700)
 - `-BiomeVista=0`, which drops the sightline
 
-Every peer, the dedicated server included, then plans the same solids. The server also replicates its solid digest, and the probe fails a client whose digest differs.
+Every peer, the dedicated server included, then plans the same solids. The server also replicates its solid digest, and the probe fails a client whose digest differs. The digest covers each solid's id, layer, footprint and collision body (centre including height, yaw and extents, to the millimetre), so any difference in what a horse can hit shows up.
 
 The probe sends two riders:
 - The first gallops out along the path.
@@ -140,7 +143,7 @@ Meshes come from the slices' own import scripts. Until those have run, grass use
 
 ## Budget
 
-- **Planning.** On this PC, offline, it takes about 120 ms for a 2 × 2 field and about 230 ms for a transect, which plans both presets. It runs once, when the field is built, on every peer.
+- **Planning.** Offline on this PC (-O2), a 2 × 2 field takes about 50–90 ms, a transect about 110 ms (it plans both presets), and MeadowReview's 8 × 9 field about 640 ms (1,070 ms before neighbours stopped running the per-piece rules on grass they never use). The actor plans on a background task from copied inputs and only creates components on the game thread, so the hitch at load or on a late join is the component creation, not the planning. If the generation field rebuilds with a different checksum, the biome plans again and keeps the old collision until the new solids replace it in one frame.
 - **Draw calls.** There is one hierarchical instanced batch per named batch: 28–34 on the 2 × 2 field, and two per tree batch while the placeholder trunks and crowns are drawn.
 - **Shadows and culling.** Only trees, rocks and deadwood cast shadows. Ground cover is culled at 42 m, understory at 35 m and trees at 60 m.
 - **Collision.** It is one simple shape per solid, about 10–20 on the fixture.

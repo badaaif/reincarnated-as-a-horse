@@ -156,19 +156,49 @@ void ABiomeRecipes::ConfigureOverrides(const std::vector<biome::Override>& Extra
 void ABiomeRecipes::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (bWaiting)
-        return;
-    // Initial-only properties arrive with the actor; the field may replicate after it.
-    if (AGenerationField* Field = AGenerationField::Find(GetWorld()))
+    if (!bWaiting)
     {
-        bWaiting = true;
-        SetActorTickEnabled(false);
-        TWeakObjectPtr<ABiomeRecipes> Self(this);
-        Field->WhenBuilt([Self](AGenerationField& Built) {
-            if (Self.IsValid())
-                Self->Build(Built);
-        });
+        // Initial-only properties arrive with the actor; the field may replicate after it.
+        if (AGenerationField* Field = AGenerationField::Find(GetWorld()))
+        {
+            bWaiting = true;
+            Ground = Field;
+            TWeakObjectPtr<ABiomeRecipes> Self(this);
+            Field->WhenBuilt([Self](AGenerationField& Built) {
+                if (Self.IsValid())
+                    Self->Plan(Built);
+            });
+        }
+        return;
     }
+    if (Pending && Pending->Task.IsCompleted())
+    {
+        FPending Done = MoveTemp(*Pending);
+        Pending.Reset();
+        Apply(Done.Task.GetResult(), Done.Recipe, Done.Seed);
+    }
+    // The field rebuilt with different ground: plan again. The old solids stay until then.
+    const AGenerationField* Field = Ground.Get();
+    if (Field && Field->IsBuilt() && (bBuilt || Pending) && Field->Checksum() != PlannedFor)
+        Plan(*Field);
+}
+
+void ABiomeRecipes::Plan(const AGenerationField& Field)
+{
+    biome::Recipe Recipe = BiomeRecipesArt::ToRecipe(Definition());
+    if (!BiomeRecipesArt::UnpackOverrides(ExtraOverrides, Recipe.overrides))
+        UE_LOG(LogTemp, Error, TEXT("BiomeRecipes: %d caller override values are not whole overrides; ignoring them"), ExtraOverrides.Num());
+    const genfield::Field Def = Field.Definition();
+    PlannedFor = Field.Checksum();
+    // A newer plan replaces any pending one; the older task finishes on its own and is dropped.
+    FPending Next;
+    Next.Recipe = Recipe;
+    Next.Seed = Def.seed;
+    Next.Task = UE::Tasks::Launch(
+        UE_SOURCE_LOCATION,
+        [Def, Recipe] { return biome::planArea(Def, Recipe, {0, 0}, {Def.layout.patchesX - 1, Def.layout.patchesY - 1}); },
+        UE::Tasks::ETaskPriority::BackgroundNormal);
+    Pending.Emplace(MoveTemp(Next));
 }
 
 void ABiomeRecipes::AddSolid(const biome::Solid& S)
@@ -212,11 +242,11 @@ UHierarchicalInstancedStaticMeshComponent* ABiomeRecipes::Batch(UStaticMesh* Mes
     Instances->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     const bool bTall = Layer == biome::Trees || Layer == biome::Rocks || Layer == biome::Deadwood;
     const float Cull = Layer == biome::Trees ? TreeCull : Layer == biome::Understory ? UnderstoryCull : GroundCull;
-    Instances->SetCullDistances(Cull * 0.8f, Cull);
+    Instances->SetCullDistances(int32(Cull * 0.8f), int32(Cull));
     // Only tall pieces cast shadows, so grass and shrubs never darken the legs.
     Instances->SetCastShadow(bTall);
     Instances->bAffectDistanceFieldLighting = false;
-    Instances->WorldPositionOffsetDisableDistance = WindEnd;
+    Instances->WorldPositionOffsetDisableDistance = int32(WindEnd);
     if (Colour)
     {
         UMaterialInterface* Base =
@@ -232,16 +262,21 @@ UHierarchicalInstancedStaticMeshComponent* ABiomeRecipes::Batch(UStaticMesh* Mes
     return Instances;
 }
 
-void ABiomeRecipes::Build(AGenerationField& Field)
+void ABiomeRecipes::Apply(const std::vector<biome::PatchPlan>& Plans, const biome::Recipe& Recipe, uint64 Seed)
 {
-    if (TActorIterator<AMeadowCover>(GetWorld()) || ARockCover::Find(GetWorld()) || AWoodlandCover::Find(GetWorld()))
+    if (!bBuilt && (TActorIterator<AMeadowCover>(GetWorld()) || ARockCover::Find(GetWorld()) || AWoodlandCover::Find(GetWorld())))
         UE_LOG(LogTemp, Warning, TEXT("BiomeRecipes: MeadowCover, RockCover or WoodlandCover is also enabled; their pieces will overlap the biome's"));
-    biome::Recipe Recipe = BiomeRecipesArt::ToRecipe(Definition());
-    if (!BiomeRecipesArt::UnpackOverrides(ExtraOverrides, Recipe.overrides))
-        UE_LOG(LogTemp, Error, TEXT("BiomeRecipes: %d caller override values are not whole overrides; ignoring them"), ExtraOverrides.Num());
-    const genfield::Field& Def = Field.Definition();
-    const std::vector<biome::PatchPlan> Plans =
-        biome::planArea(Def, Recipe, {0, 0}, {Def.layout.patchesX - 1, Def.layout.patchesY - 1});
+    // A rebuild: the old pieces go only now, in the same frame the new ones arrive.
+    for (UShapeComponent* Old : Solids)
+        if (Old)
+            Old->DestroyComponent();
+    for (UHierarchicalInstancedStaticMeshComponent* Old : Batches)
+        if (Old)
+            Old->DestroyComponent();
+    Solids.Reset();
+    Batches.Reset();
+    for (int32& C : Counts)
+        C = 0;
     std::vector<biome::Solid> All;
     for (const biome::PatchPlan& Plan : Plans)
     {
@@ -257,7 +292,7 @@ void ABiomeRecipes::Build(AGenerationField& Field)
     // Server and clients alike: a horse must meet the same trunks and boulders everywhere.
     for (const biome::Solid& S : All)
         AddSolid(S);
-    LocalDigest = biome::digest(All, Def.seed);
+    LocalDigest = biome::digest(All, Seed);
     if (HasAuthority())
         ServerDigest = LocalDigest;
 

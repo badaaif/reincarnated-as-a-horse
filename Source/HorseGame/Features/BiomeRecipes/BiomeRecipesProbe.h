@@ -12,7 +12,12 @@ class ABiomeRecipes;
 // blend, and watches the other horse cross the other way. The watching copy only ever fails; the
 // driving copy passes once both crossings are done.
 //
-//   ./Tools/test-server.sh GenerationField BiomeRecipes BiomeRecipesProbe
+// test-server.sh cannot pass the server's -BiomeBlendTo, so it rides one preset across the same
+// stretch. Tools/BiomeRecipes/test-session.sh starts the server with a transect (PineForest by
+// default) and is the run that crosses a real blend:
+//
+//   ./Tools/BiomeRecipes/test-session.sh                     # AlpineMeadow to PineForest
+//   ./Tools/test-server.sh GenerationField BiomeRecipes BiomeRecipesProbe   # single preset only
 UCLASS()
 class UBiomeRecipesProbe : public UPastureProbe
 {
@@ -30,6 +35,7 @@ private:
     bool bBefore = false, bAfter = false;
     bool bDone = false;
     double SlowestInBlend = TNumericLimits<double>::Max();
+    int32 BlendSamples = 0; // Speed samples taken inside the blend; the speed check needs some.
 };
 
 UCLASS()
