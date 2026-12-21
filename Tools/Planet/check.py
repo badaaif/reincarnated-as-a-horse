@@ -37,3 +37,16 @@ with TemporaryDirectory() as directory:
     assert rebuilt.read_bytes() == run("restart", "--resume", rebuilt).read_bytes()
     run("reject", "--resume", home, "--seed", 11, reject=True)
     print("Seed, geography, checkpoint, empty session and edit checks passed")
+
+    def origins(path):
+        return {c[33] for c in read(path)["cells"]
+                if c[31] > .15 and c[23] > .1 and c[37] > .05
+                and sum(bool(x) for x in c[38:41]) >= 2}
+
+    mature = run("mature", "--until", 2060, "--section", 413)
+    assert len(origins(mature)) >= 2
+    assert any(row[2] == "river" for row in read(mature)["section"])
+    assert not origins(run("small", "--seed", 74, "--depth", 1, "--until", 2060))
+    mid = run("mid", "--until", 1777)
+    assert run("late", "--resume", mid, "--until", 2060).read_bytes() == mature.read_bytes()
+    assert run("frozen", "--resume", mature, "--players", 0, "--until", 3000).read_bytes() == mature.read_bytes()

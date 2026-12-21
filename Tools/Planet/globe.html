@@ -100,6 +100,7 @@
     <option>Rainfall</option>
     <option>Daylight</option>
     <option>Plates</option>
+    <option>Settlements &amp; groundwater</option>
   </select>
   <label><input type="checkbox" id="coast" checked />Coasts</label>
   <label><input type="checkbox" id="rivers" checked />Drainage</label>
@@ -120,6 +121,11 @@
     <dl id="detail"></dl>
   </aside>
 </section>
+<figure id="cut" hidden>
+  <figcaption>Section downstream of cell <span id="cutSite"></span> · surface to 260 m, then compressed to 2,700 m</figcaption>
+  <canvas id="strata" width="810" height="506"></canvas>
+  <small>Black caves · cyan rivers · blue aquifers · gold ore · ivory fossils · red magma</small>
+</figure>
 <footer>
   Drag to rotate · Select a land cell to trace its downhill route in gold. Blue
   lines show contributing drainage networks.
@@ -145,6 +151,20 @@
       Math.round((C.filter((c) => c[0] > 0).length / n) * 100) +
       "% land";
     $("step").textContent = data.step;
+    $("cutSite").textContent = data.sectionCell;
+    $("cut").hidden = !data.section.length;
+    const slice = $("strata").getContext("2d");
+    const palette = {sediment:"#b48258",limestone:"#abc2b6",granite:"#646977",
+      basalt:"#403946",magma:"#ff5133",river:"#33eafa",cave:"#111824"};
+    for (const [x,d,rock,ore,fossils,wet] of data.section) {
+      const y = d<260 ? d : 260+(d-260)/10;
+      slice.fillStyle = wet && rock!=="river" ? "#34799a" : palette[rock];
+      slice.fillRect((x+40)*10,y,10,2);
+      if (ore>.1 || fossils>.01) {
+        slice.fillStyle = fossils>.01 ? "#fff2ce" : "#ffc34d";
+        slice.fillRect((x+40)*10+(d+x+40)%7,y,3,2);
+      }
+    }
   }
   stats();
   const path = (i) => {
@@ -195,6 +215,13 @@
       ["Plant cover", Math.round(c[20] * 100) + "%"],
       ["Catchment at outlet", end[3] + " cells"],
       ["Lineage", c[26] || "None"],
+      ["Underground flow", c[32].toFixed(5)],
+      ["Herd origin", c[33] || "None"],
+      ["Intelligence", c[23] ? c[34].toFixed(2) : "—"],
+      ["Knowledge", c[30].toFixed(2)],
+      ["Food / alarm / water calls", c.slice(38,41).map(x=>x || "–").join(" / ")],
+      ["Tools / technology", c[36].toFixed(2)+" / "+c[37].toFixed(2)],
+      ["Shelter stock", c[31].toFixed(3)],
       ["Recorded events", data.events.length],
     ]
       .map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>")
@@ -309,10 +336,26 @@
         gold ? 6 : Math.min(5, 1 + Math.sqrt(C[i][3])),
       );
     }
-    if ($("rivers").checked)
+    if (mode !== 7 && $("rivers").checked)
       C.forEach((c, i) => {
         if (c[3] >= 2) edge(i, false);
       });
+    if (mode === 7) {
+      if ($("rivers").checked) C.forEach((c,i) => { if (c[32]>0) edge(i,false); });
+      C.forEach((c,i) => {
+        let [x,y,z]=points[i];
+        if (z<=0 || c[31]<=.15 || c[23]<=.1) return;
+        y -= 15;
+        ctx.fillStyle="#fff0bb";
+        ctx.fillRect(x-8,y-3,16,12);
+        ctx.beginPath();
+        ctx.moveTo(x-12,y-3);
+        ctx.lineTo(x,y-15);
+        ctx.lineTo(x+12,y-3);
+        ctx.fillStyle="hsl("+((c[33]*137.51)%360)+" 74% 44%)";
+        ctx.fill();
+      });
+    }
     route.forEach((i) => edge(i, true));
     for (let i of [selected, route.at(-1)])
       if (points[i][2] > 0) {

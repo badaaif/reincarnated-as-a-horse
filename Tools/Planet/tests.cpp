@@ -131,6 +131,61 @@ int main() {
     Patch revisit(island);
     assert(revisit.residents.empty());
   }
+  // Pick a real flowing edge, chart its midpoint and split a volume there.
+  int channels = 0, chambers = 0, fossilBeds = 0, aquifers = 0;
+  for (int i = 0; i < w.size(); i++) {
+    Column col(w, w.grid.points[i]);
+    chambers += col.at(2200 + col.fold * 200).rock == "magma";
+    fossilBeds += col.at(1).fossils > 0;
+    aquifers += col.at(100).saturated;
+    auto &c = w.cells[i];
+    if (c.underground <= 0 || c.down < 0)
+      continue;
+    V a = w.grid.points[i], b = w.grid.points[c.down];
+    for (int k = 0; k <= 32; k++) {
+      V p = (a * (32 - k) + b * k).unit();
+      assert(sample(w, p, 120).discharge > 0 &&
+             sample(w, p, 114).rock == "cave");
+    }
+    if (channels++)
+      continue;
+    V p = (a + b).unit();
+    int f = face(p);
+    double u = f % 3 == 0 ? p.y / p.x : f % 3 == 1 ? p.z / p.y : p.x / p.z;
+    double v = f % 3 == 0 ? p.z / p.x : f % 3 == 1 ? p.x / p.y : p.y / p.z;
+    int x = std::lround((1 + u) * 2048), y = std::lround((1 + v) * 2048);
+    auto tile = [&](int start) {
+      return volume(w, f, start, y - 2, 4, 4096, 71, 2);
+    };
+    auto left = tile(x - 4), right = tile(x);
+    auto reverseRight = tile(x), reverseLeft = tile(x - 4);
+    assert(left == reverseLeft && right == reverseRight);
+    for (int j = 0; j <= 4; j++)
+      for (int z = 0; z < 71; z++)
+        assert(left[(5 * j + 4) * 71 + z] == right[5 * j * 71 + z]);
+    assert(left[13 * 71 + 60].discharge > 0 &&
+           right[11 * 71 + 60].discharge > 0);
+  }
+  assert(channels && chambers && fossilBeds && aquifers);
+  {
+    Cell rich, buried;
+    rich.ore = buried.ore = 30;
+    buried.sediment = 10000;
+    auto train = [](Cell &cell, double water) {
+      auto &t = cell.grazers;
+      t.culture.intelligence = 2;
+      t.culture.calls = {1, 2, 3};
+      for (int i = 0; i < 400; i++)
+        t.culture.practice(73, 42, i, 2, .9, .4, water, cell.stone(), .9,
+                           t.knowledge, cell.houses);
+    };
+    auto dry = rich;
+    train(rich, 1);
+    train(buried, 1);
+    train(dry, 0);
+    assert(rich.grazers.culture.technology > buried.grazers.culture.technology);
+    assert(rich.houses > .15 && !dry.houses && buried.houses < rich.houses);
+  }
   assert(w.edit(site, true) && !w.edit(site, true));
   w.cells[site].water = 100;
   w.tick();

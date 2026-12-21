@@ -1,5 +1,6 @@
 """Compile a checkpoint into a portable, offline interactive globe."""
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from pathlib import Path
 def read(path):
     with path.open() as stream:
         version, seed, depth, epochs, period, spin, step = stream.readline().split()
-        if version != "Planet1":
+        if version != "Planet2":
             raise ValueError("Unsupported checkpoint")
         n = 10 * 4 ** int(depth) + 2
 
@@ -26,7 +27,19 @@ def read(path):
             events.append(line.split())
         points = rows(n)
         faces = rows(2 * n - 4)
-    return dict(seed=int(seed), step=int(step), sky=sky, bodies=bodies, cells=cells,
+    section = []
+    section_cell = None
+    cut = Path(str(path) + ".csv")
+    if cut.exists():
+        with cut.open() as source:
+            rows = csv.reader(source)
+            meta = next(rows, [])
+            if meta[:4] == [version, seed, depth, step] and len(meta) == 5:
+                section_cell = int(meta[4])
+                next(rows)
+                for x, z, rock, ore, fossils, wet, flux in rows:
+                    section.append([int(x), int(z), rock, float(ore), float(fossils), int(wet)])
+    return dict(section=section, sectionCell=section_cell, seed=int(seed), step=int(step), sky=sky, bodies=bodies, cells=cells,
                 events=events, points=points, faces=faces)
 
 

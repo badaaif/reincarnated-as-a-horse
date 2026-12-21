@@ -1,10 +1,12 @@
 #pragma once
+#include "Culture.h"
 #include "System.h"
 #include <numeric>
 namespace planet {
 // A population's dominant inherited body plan. Mutations add or lose a
 // support structure, appendages, photosensors or a digestive specialization.
 struct Traits {
+  Culture culture;
   int genes = 0;
   double knowledge = 0;
   double mobility() const {
@@ -27,6 +29,16 @@ struct Cell {
   int isolated = 0;
   bool bridge = false;
   Traits grazers;
+  double houses = 0, underground = 0;
+  bool karst() const { return sediment > 10 && magma < .35; }
+  double stone() const {
+    return (ore + .5) / (ore + 3) * 100 / (100 + sediment);
+  }
+  bool settlement() const { return houses > .15 && herd > .1; }
+  bool civilization() const {
+    auto &t = grazers.culture;
+    return settlement() && t.vocabulary() >= 2 && t.technology > .05;
+  }
   double total() const { return water + ice + air + ground; }
 };
 struct Event {
@@ -141,6 +153,7 @@ struct World {
         c.plants = .12;
         c.lineage = i + 1;
         c.herd = .01;
+        c.grazers.culture.origin = i + 1;
         c.hunters = .001;
       }
     }
@@ -148,6 +161,8 @@ struct World {
   void damage(int i, const char *kind) {
     events.push_back({step, i, kind});
     cells[i].bridge = false;
+    if (cells[i].settlement())
+      cells[i].houses *= .2;
   }
   bool edit(int i, bool build) {
     if (i < 0 || i >= size() || cells[i].h <= 0 || cells[i].bridge == build)
@@ -160,7 +175,7 @@ struct World {
     // Incoming transfers are staged, so water cannot traverse two edges in a
     // tick.
     struct Flux {
-      double air = 0, water = 0, salt = 0;
+      double air = 0, water = 0, salt = 0, ground = 0;
     };
     std::vector<Flux> delta(size());
     bool changed = false;
@@ -198,7 +213,7 @@ struct World {
       c.ice -= melt;
       c.water += melt;
       c.meanRain += .04 * (c.rain - c.meanRain);
-      c.flow = 0;
+      c.underground = c.flow = 0;
       if (storm > .9995 && c.rain > .2) {
         if (c.h <= 0 && c.temp > 26) {
           for (int j : grid.links[i])
@@ -215,6 +230,11 @@ struct World {
         c.ground += soak - spring;
         c.water += spring - soak;
         if (c.down >= 0) {
+          if (c.karst()) {
+            c.underground = c.ground * .08;
+            c.ground -= c.underground;
+            delta[c.down].ground += c.underground;
+          }
           c.flow = c.water * .62;
           c.water -= c.flow;
           delta[c.down].water += c.flow;
@@ -225,7 +245,7 @@ struct World {
             damage(i, "avalanche");
           }
         }
-        if (c.water > 1 && c.bridge)
+        if (c.water > 1 && (c.bridge || c.settlement()))
           damage(i, "flood");
         if (c.plants > .1 && c.temp > 23 && c.ground < .12 && storm > .995) {
           c.plants *= .05;
@@ -255,6 +275,11 @@ struct World {
     }
     for (int i = 0; i < size(); i++) {
       auto &c = cells[i];
+      c.ground += delta[i].ground;
+      if (c.h <= 0) {
+        c.water += c.ground;
+        c.ground = 0;
+      }
       c.water += delta[i].water;
       c.air += delta[i].air;
       c.salt += delta[i].salt;
@@ -273,9 +298,12 @@ struct World {
         c.fossils += c.plants + c.herd;
         c.plants = c.herd = c.hunters = 0;
         c.lineage = 0;
+        c.houses = 0;
         c.grazers = {};
         continue;
       }
+      if (!a.herd)
+        c.houses *= .9;
       int source = i;
       double best = 0;
       for (int j : grid.links[i]) {
@@ -328,10 +356,12 @@ struct World {
               a.grazers.efficiency(a.plants, a.hunters))
             c.grazers = variant;
         }
-        double learning = c.grazers.perception() * a.herd * a.plants;
-        c.grazers.knowledge += learning * .01;
+        double benefit = c.grazers.culture.practice(
+            seed, i, step, a.herd, a.plants, a.hunters,
+            std::min(1., a.ground + a.flow + a.underground), a.stone(),
+            c.grazers.perception(), c.grazers.knowledge, c.houses);
         double survival = c.grazers.efficiency(a.plants, .23 * a.hunters) -
-                          .053 - .2 * a.herd - disease;
+                          .053 - .2 * a.herd - disease + benefit;
         c.herd = std::max(0., a.herd * (1 + survival));
         if (c.herd < 1e-6) {
           c.fossils += c.herd;
@@ -342,7 +372,7 @@ struct World {
       c.hunters = std::clamp(a.hunters * (.94 + .21 * a.herd - .14 * a.hunters),
                              0., 1.);
       if (source != i && old[source].plants > a.plants) {
-        double migrants = c.herd * c.grazers.mobility();
+        double migrants = c.herd * c.grazers.mobility() / (1 + c.houses);
         c.herd -= migrants;
         incoming[source] += migrants;
         if (migrants > largest[source]) {

@@ -72,7 +72,7 @@ void APlanetAtlas::BeginPlay()
     }
     if (HasAuthority() && FParse::Param(FCommandLine::Get(), TEXT("PlanetPersist")))
     {
-        SavePath = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Planet-v1-%d.txt"), Seed);
+        SavePath = FPaths::ProjectSavedDir() / FString::Printf(TEXT("Planet-v2-%d.txt"), Seed);
         TArray<FString> Lines;
         if (FFileHelper::LoadFileToStringArray(Lines,*SavePath) && Lines.Num())
         {

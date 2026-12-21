@@ -1,39 +1,90 @@
 #pragma once
 #include "World.h"
+#include <string_view>
 
 namespace planet {
-// Evaluate in planet coordinates, independent of tile ownership or visit order.
-// Depth is metres below the local surface.
+// Reuse one horizontal lookup for every depth in a column.
 struct Stratum {
-  const char *rock;
+  std::string_view rock;
   double ore, fossils;
   bool voidSpace, saturated;
+  double discharge;
+  bool operator==(const Stratum &) const = default;
+};
+struct Column {
+  double sediment, magma, ore, fossils, ground, fold;
+  double tunnel = 0, discharge = 0;
+  Column(const World &w, V p) {
+    auto field = [&](double Cell::*member) {
+      return w.grid.field(p, [&](int i) { return w.cells[i].*member; });
+    };
+    sediment = field(&Cell::sediment);
+    magma = field(&Cell::magma);
+    ore = field(&Cell::ore);
+    fossils = field(&Cell::fossils);
+    ground = field(&Cell::ground);
+    fold = std::sin(87 * p.x + 34 * p.z + w.seed * .01) +
+           std::cos(94 * p.y - 71 * p.z);
+    // Every drainage edge belongs to its upstream cell. Inspect the fan
+    // on either side of the nearest-vertex boundary, including tributaries.
+    auto segment = [&](int i) {
+      auto &c = w.cells[i];
+      if (!c.karst() || c.down < 0)
+        return;
+      V a = w.grid.points[i], d = w.grid.points[c.down] - a;
+      double t = std::clamp((p - a).dot(d) / d.dot(d), 0., 1.);
+      double r = (p - (a + d * t).unit()).length() / d.length();
+      double width = .045 + .015 * std::min(4., std::sqrt(double(c.area)));
+      if (r >= width)
+        return;
+      tunnel = std::max(tunnel, 14 * std::sqrt(1 - r * r / (width * width)));
+      if (r < width * .7)
+        discharge = std::max(discharge, c.underground);
+    };
+    int center = w.grid.nearest(p);
+    segment(center);
+    for (int j : w.grid.links[center])
+      segment(j);
+  }
+  Stratum at(double depth) const {
+    double cover = std::min(85., sediment * .35);
+    double bed = depth - 120;
+    if (std::abs(bed) < tunnel) {
+      double river = bed >= 0 && bed < 6 ? discharge : 0;
+      return {river > 0 ? "river" : "cave", 0, 0, true, river > 0, river};
+    }
+    if (magma > .22 && std::abs(depth - 2200 - fold * 200) < magma * 480)
+      return {"magma", 0, 0, false, false, 0};
+    bool porous = sediment > 10 && depth < cover + 180 + fold * 12;
+    auto rock = depth < cover ? "sediment"
+                : porous      ? "limestone"
+                : magma > .2  ? "basalt"
+                              : "granite";
+    double vein = std::max(0., 1 - std::abs(depth - 800 - fold * 150) / 85);
+    return {rock,
+            ore * (vein + .1 * std::max(0., 1 - std::abs(depth - cover) / 8)),
+            depth < cover ? fossils : 0,
+            false,
+            porous && ground > 0 && depth > 90 - 85 * ground,
+            0};
+  }
 };
 inline Stratum sample(const World &w, V p, double depth) {
-  auto field = [&](double Cell::*member) {
-    return w.grid.field(p, [&](int i) { return w.cells[i].*member; });
-  };
-  double sediment = field(&Cell::sediment), magma = field(&Cell::magma);
-  double channel = field(&Cell::flow), ground = field(&Cell::ground);
-  double fold = std::sin(87 * p.x + 34 * p.z + w.seed * .01) +
-                std::cos(94 * p.y - 71 * p.z);
-  double roof = 40 + sediment * .3 + fold * 13;
-  bool chamber =
-      magma > .22 && std::abs(depth - 2200 - fold * 200) < magma * 480;
-  bool porous = depth < roof + 180 && sediment > 10;
-  bool cave = porous && std::abs(depth - roof) < 4 + channel * 12 &&
-              std::abs(fold) < .28 + channel;
-  const char *rock = chamber            ? "magma"
-                     : cave             ? "cave"
-                     : depth < sediment ? "sediment"
-                     : porous           ? "limestone"
-                     : magma > .2       ? "basalt"
-                                        : "granite";
-  return {rock,
-          field(&Cell::ore) *
-              std::exp(-std::abs(depth - 800 - fold * 150) / 400),
-          depth < sediment ? field(&Cell::fossils) : 0, cave,
-          porous && depth > 90 - 85 * ground};
+  return Column(w, p).at(depth);
+}
+
+// Inclusive lattice endpoints make neighboring regions share a full face.
+inline std::vector<Stratum> volume(const World &w, int face, int x, int y,
+                                   int n, int scale, int layers,
+                                   double spacing) {
+  std::vector<Stratum> result;
+  for (int j = y; j <= y + n; j++)
+    for (int i = x; i <= x + n; i++) {
+      Column column(w, cube(face, 2. * i / scale - 1, 2. * j / scale - 1));
+      for (int z = 0; z < layers; z++)
+        result.push_back(column.at(z * spacing));
+    }
+  return result;
 }
 
 // A temporary local simulation owns the transferred mass until coarsening.
