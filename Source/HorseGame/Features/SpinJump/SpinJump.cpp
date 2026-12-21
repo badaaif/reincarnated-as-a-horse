@@ -40,6 +40,9 @@ void USpinJump::MovementChanged(ACharacter* Character, EMovementMode PrevMovemen
         // The jump's velocity is set but the capsule has not moved yet.
         TakeoffTime = GetWorld()->GetTimeSeconds();
         TakeoffZ = Character->GetActorLocation().Z;
+        // A buffered press was sampled in the previous jump. Arm the second
+        // tap on actual takeoff, including when there was no grounded key poll.
+        PressTime = Character->GetVelocity().Z > 0 ? TakeoffTime : -1;
     }
 }
 
@@ -105,11 +108,7 @@ void USpinJump::PressSpace()
     auto* Horse = CastChecked<AHorseRunner>(GetOwner());
     const float Now = GetWorld()->GetTimeSeconds();
     if (!Horse->GetCharacterMovement()->IsFalling())
-    {
-        // This tap starts the jump.
-        PressTime = Now;
         return;
-    }
     const FVector Velocity = Horse->GetVelocity();
     const float Age = PressTime < 0 ? UE_MAX_FLT : Now - PressTime;
     if (const TCHAR* Reason = Refusal(true, bBoosted, Age, DoubleTapSeconds, Velocity.Z, Velocity.Size2D()))
