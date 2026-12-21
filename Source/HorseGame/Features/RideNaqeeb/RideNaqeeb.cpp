@@ -1,5 +1,5 @@
-#include "Features/RideAster/RideAster.h"
-#include "Features/RideAster/AsterAnim.h"
+#include "Features/RideNaqeeb/RideNaqeeb.h"
+#include "Features/RideNaqeeb/NaqeebAnim.h"
 #include "Animation/AnimSequence.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -16,27 +16,27 @@ namespace
 constexpr float BoomHeight = 38;
 }
 
-URideAsterFeature::URideAsterFeature()
+URideNaqeebFeature::URideNaqeebFeature()
 {
     bEnabledByDefault = true;
-    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Aster(TEXT("/Game/Features/RideAster/Aster.Aster"));
-    Model = Aster.Object;
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Naqeeb(TEXT("/Game/Features/RideNaqeeb/Naqeeb.Naqeeb"));
+    Model = Naqeeb.Object;
     for (const TCHAR* Name : {TEXT("Walk"), TEXT("Trot"), TEXT("Canter"), TEXT("Gallop"), TEXT("Jump")})
     {
-        const FString Path = FString::Printf(TEXT("/Game/Features/RideAster/%s.%s"), Name, Name);
+        const FString Path = FString::Printf(TEXT("/Game/Features/RideNaqeeb/%s.%s"), Name, Name);
         ConstructorHelpers::FObjectFinder<UAnimSequence> Clip(*Path);
         Clips.Add(Clip.Object);
     }
-    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glow(TEXT("/Game/Features/RideAster/Rim.Rim"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Glow(TEXT("/Game/Features/RideNaqeeb/Rim.Rim"));
     Rim = Glow.Object;
 }
 
-void URideAsterFeature::HorseReady(AHorseRunner& Horse)
+void URideNaqeebFeature::HorseReady(AHorseRunner& Horse)
 {
     if (Horse.GetNetMode() == NM_DedicatedServer || !Model || Clips.Contains(nullptr))
         return;
 
-    auto* Mesh = NewObject<UAsterMesh>(&Horse);
+    auto* Mesh = NewObject<UNaqeebMesh>(&Horse);
     Mesh->Feature = this;
     Mesh->SetupAttachment(Horse.GetMesh()); // inherit network smoothing
     Mesh->SetRelativeLocation(FVector(0, 0, -Horse.GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
@@ -44,7 +44,7 @@ void URideAsterFeature::HorseReady(AHorseRunner& Horse)
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mesh->SetSkeletalMesh(Model);
     Mesh->SetAnimationMode(EAnimationMode::AnimationBlueprint);
-    Mesh->SetAnimInstanceClass(UAsterAnim::StaticClass());
+    Mesh->SetAnimInstanceClass(UNaqeebAnim::StaticClass());
     if (Rim)
         Mesh->SetOverlayMaterial(Rim);
     Mesh->RegisterComponent();
@@ -61,7 +61,7 @@ void URideAsterFeature::HorseReady(AHorseRunner& Horse)
     Boom->CameraRotationLagSpeed = 6;
 }
 
-void UAsterMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponentTickFunction* Tick)
+void UNaqeebMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponentTickFunction* Tick)
 {
     auto* Horse = CastChecked<AHorseRunner>(GetOwner());
     const auto* Movement = Horse->GetCharacterMovement();
@@ -106,12 +106,12 @@ void UAsterMesh::TickComponent(float Delta, ELevelTick TickType, FActorComponent
         PreviousTime = Phase * Previous->GetPlayLength();
     Feel(*Horse, Delta, bFalling, Speed);
     SetRelativeLocation(FVector(0, 0, -Horse->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() - Height));
-    if (auto* Anim = Cast<UAsterAnim>(GetAnimInstance()))
+    if (auto* Anim = Cast<UNaqeebAnim>(GetAnimInstance()))
         Anim->Pose = {Previous, PreviousTime, Clip, Time, FMath::SmoothStep(0.f, 1.f, Fade), Swing, Lift};
     Super::TickComponent(Delta, TickType, Tick);
 }
 
-void UAsterMesh::Feel(AHorseRunner& Horse, float Delta, bool bFalling, float Speed)
+void UNaqeebMesh::Feel(AHorseRunner& Horse, float Delta, bool bFalling, float Speed)
 {
     const auto* Movement = Horse.GetCharacterMovement();
     const float Yaw = Horse.GetActorRotation().Yaw;

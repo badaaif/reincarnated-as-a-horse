@@ -1,11 +1,11 @@
-"""Fit ten downloaded CC0 accessories to Aster and skin them to her rig.
+"""Fit ten downloaded CC0 accessories to Naqeeb and skin them to her rig.
 
 Run after model.py, from the repository root:
-    blender -b build/horse-styles/Aster-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/accessories.py \
+    blender -b build/horse-styles/Naqeeb-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/accessories.py \
         [-- [--fast] [--only Crown,Bell]]
 Adds the accessories to the "Horse styles • optional" collection and saves the
 file again. The sources are in Art/HorseStyles (see CREDITS.md). Each part
-moves out along its `push` direction until it clears Aster on every frame of
+moves out along its `push` direction until it clears Naqeeb on every frame of
 every gait. --fast skips that pass and --only fits a few styles, by the first
 word of their names, for quick placement previews.
 """
@@ -24,8 +24,8 @@ ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else None  
 ROOT = Path(bpy.data.filepath).parents[2]
 SOURCES = ROOT / "Art/HorseStyles"
 scene = bpy.context.scene
-rig = scene.objects["ASTER • Pose controls"]
-body = scene.objects["Aster • warmblood"]
+rig = scene.objects["NAQEEB • Pose controls"]
+body = scene.objects["Naqeeb • warmblood"]
 wardrobe = bpy.data.collections["Horse styles • optional"]
 for first, slot in (("Shades • aviators", "face"), ("Bandana • cowboy", "neck")):
     wardrobe.objects[first]["slot"] = slot
@@ -163,7 +163,7 @@ def simplify(obj, ratio):
 
 
 def part(stem, size, at, turn=(0, 0, -90), tilt=(0, 0, 0), anchor="centre", keep=1.0, trim=0.0):
-    """A source placed on Aster at rest: `turn` faces it forward (-X), `tilt` poses it.
+    """A source placed on Naqeeb at rest: `turn` faces it forward (-X), `tilt` poses it.
     `trim` removes faces that reach down into that fraction of the source's
     height from its base, such as strings and tassels hanging under a brim."""
     obj = load(stem)
@@ -231,14 +231,14 @@ def paint(obj, material):
 GOLD = ("gold", (0.83, 0.55, 0.12), 0.4, 0.8)
 LEATHER = flat("Leather • saddle brown", (0.22, 0.09, 0.035), 0.85)
 
-# Rest-pose landmarks, in metres. Aster faces -X; +Y is her right side.
+# Rest-pose landmarks, in metres. Naqeeb faces -X; +Y is her right side.
 POLL = Vector((-1.0, 0, 2.12))      # top of the head, behind the ears
 BROW = Vector((-1.3, 0, 2.02))      # in front of the eyes
 NECK = Vector((-0.524, 0, 1.502)), Vector((-0.813, 0, 1.867))
 along = (NECK[1] - NECK[0]).normalized()
 throat = along.cross(Vector((0, 1, 0))).normalized()
 
-# Each style: parts as (object, push[, skin]), and what of Aster may pass
+# Each style: parts as (object, push[, skin]), and what of Naqeeb may pass
 # through it. A skin names one rigid bone, a tuple keeps only those bones'
 # weights from the body beneath, and None copies the body's weights.
 STYLES = []
@@ -429,7 +429,7 @@ frames = [f for s in strips for f in range(round(s.frame_start), round(s.frame_e
 
 
 def obstacles(lets_through):
-    """Aster's meshes a style must clear; ears, mane or tail may pass through."""
+    """Naqeeb's meshes a style must clear; ears, mane or tail may pass through."""
     out = []
     for o in horse:
         if any(o.name.startswith(k) for k in lets_through):
@@ -439,7 +439,7 @@ def obstacles(lets_through):
 
 
 def buried(obj, skin):
-    """Indices of the vertices of `obj` that lie under Aster's skin."""
+    """Indices of the vertices of `obj` that lie under Naqeeb's skin."""
     evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
     mesh = evaluated.to_mesh()
     points = [evaluated.matrix_world @ v.co for v in mesh.vertices]
@@ -458,7 +458,7 @@ def crossings(skin, point, direction):
 
 
 def under(skin, point):
-    """True if `point` lies beneath Aster's skin: the nearest face points away
+    """True if `point` lies beneath Naqeeb's skin: the nearest face points away
     from it and rays both up and sideways cross the skin an odd number of times."""
     near, normal, _, _ = skin.find_nearest(point)
     if near is None or (point - near).dot(normal) > -1e-4:
@@ -467,10 +467,10 @@ def under(skin, point):
 
 
 def settle(obj, push, against, step=0.004):
-    """Move the part out until it clears Aster on every frame.
+    """Move the part out until it clears Naqeeb on every frame.
 
     A rigid part moves whole along one `push` direction. A strap has one
-    direction per vertex: only its cross-sections that touch Aster move, so it
+    direction per vertex: only its cross-sections that touch Naqeeb move, so it
     loosens just where it has to.
     """
     strap = isinstance(push, list)
@@ -500,7 +500,7 @@ def settle(obj, push, against, step=0.004):
                 moved[i] += step
             obj.data.update()
         else:
-            raise AssertionError(f"{obj.name} still cuts Aster at frame {frame}")
+            raise AssertionError(f"{obj.name} still cuts Naqeeb at frame {frame}")
     if blame:
         print("  ", obj.name, "pushed out at", sorted(blame)[:3], "...", sorted(blame)[-3:],
               "by", sorted(set().union(*blame.values())))
@@ -516,7 +516,7 @@ for spec in STYLES:
         """Flatten, skin and clear each part, in that order."""
         fitted = []
         for obj, push, *bone in parts:
-            scene.frame_set(1)  # Aster stands at the origin; parent and skin from here.
+            scene.frame_set(1)  # Naqeeb stands at the origin; parent and skin from here.
             if not obj.name.startswith("strap"):
                 flatten(obj, label, RECOLOUR.get(label, {}))
             rig.data.pose_position = "REST"

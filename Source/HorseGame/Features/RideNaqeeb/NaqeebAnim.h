@@ -2,12 +2,12 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
-#include "AsterAnim.generated.h"
+#include "NaqeebAnim.generated.h"
 
 class UAnimSequence;
 
 // What the game thread asks for each frame: up to two clips crossfaded, plus a tail offset.
-struct FAsterPose
+struct FNaqeebPose
 {
     UAnimSequence* From = nullptr; // null is the standing rest pose
     float FromTime = 0;
@@ -18,23 +18,23 @@ struct FAsterPose
     float TailLift = 0; // degrees, positive raises the tail
 };
 
-struct FAsterAnimProxy : public FAnimInstanceProxy
+struct FNaqeebAnimProxy : public FAnimInstanceProxy
 {
     using FAnimInstanceProxy::FAnimInstanceProxy;
     virtual void PreUpdate(UAnimInstance* Instance, float DeltaSeconds) override;
     virtual bool Evaluate(FPoseContext& Output) override;
 
-    FAsterPose Pose;
+    FNaqeebPose Pose;
 };
 
-// Samples Aster's clips directly, without an Animation Blueprint.
+// Samples Naqeeb's clips directly, without an Animation Blueprint.
 UCLASS(Transient, NotBlueprintable)
-class UAsterAnim : public UAnimInstance
+class UNaqeebAnim : public UAnimInstance
 {
     GENERATED_BODY()
 public:
-    FAsterPose Pose;
+    FNaqeebPose Pose;
 
 protected:
-    virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FAsterAnimProxy(this); }
+    virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FNaqeebAnimProxy(this); }
 };

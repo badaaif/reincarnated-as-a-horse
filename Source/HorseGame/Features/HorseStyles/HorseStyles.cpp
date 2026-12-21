@@ -1,5 +1,5 @@
 #include "Features/HorseStyles/HorseStyles.h"
-#include "Features/RideAster/RideAster.h"
+#include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "Net/UnrealNetwork.h"
@@ -91,8 +91,8 @@ void UHorseWardrobe::TickComponent(float Delta, ELevelTick Type, FActorComponent
 
     if (Displayed == Outfit)
         return;
-    // A replicated outfit may arrive before RideAster has registered its mesh.
-    auto* Leader = Horse->FindComponentByClass<UAsterMesh>();
+    // A replicated outfit may arrive before RideNaqeeb has registered its mesh.
+    auto* Leader = Horse->FindComponentByClass<UNaqeebMesh>();
     auto* Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>();
     if (!Leader || !Styles || Styles->Models.Num() != StyleCount)
         return;
@@ -124,7 +124,7 @@ bool UHorseWardrobe::Wearing(uint16 Expected) const
 {
     if (Displayed != Expected || Outfit != Expected || Pieces.Num() != StyleCount)
         return false;
-    auto* Leader = GetOwner()->FindComponentByClass<UAsterMesh>();
+    auto* Leader = GetOwner()->FindComponentByClass<UNaqeebMesh>();
     for (int32 Index = 0; Index < StyleCount; ++Index)
     {
         auto* Piece = Pieces[Index].Get();
@@ -165,14 +165,14 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHorseStylesTest, "HorseGame.HorseStyles.Wardro
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FHorseStylesTest::RunTest(const FString&)
 {
-    auto* Aster = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Features/RideAster/Aster.Aster"));
-    if (!TestNotNull(TEXT("Aster"), Aster))
+    auto* Naqeeb = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Features/RideNaqeeb/Naqeeb.Naqeeb"));
+    if (!TestNotNull(TEXT("Naqeeb"), Naqeeb))
         return false;
     for (int32 Index = 0; Index < StyleCount; ++Index)
     {
         auto* Model = LoadStyle(Index);
         if (TestNotNull(StyleNames[Index], Model))
-            TestTrue(TEXT("Shares Aster skeleton"), Model->GetSkeleton() == Aster->GetSkeleton());
+            TestTrue(TEXT("Shares Naqeeb skeleton"), Model->GetSkeleton() == Naqeeb->GetSkeleton());
     }
     for (uint8 Slot = 0; Slot < UE_ARRAY_COUNT(WardrobeSlots); ++Slot)
     {

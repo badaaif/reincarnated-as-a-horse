@@ -1,6 +1,6 @@
 # Reincarnated as a Horse
 
-An early Unreal Engine 5.9 game project featuring Aster, a bay warmblood. The multiplayer arena uses Aster’s low-poly skeletal mesh, four gaits and jump from the Blender diorama. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
+An early Unreal Engine 5.9 game project featuring Naqeeb, a bay warmblood. The multiplayer arena uses Naqeeb’s low-poly skeletal mesh, four gaits and jump from the Blender diorama. The standing pose is the rig’s rest pose. The cone remains a fallback if the horse assets are missing.
 
 ## Build with friends
 
@@ -29,24 +29,24 @@ To build a gameplay slice in parallel with friends, see [Build a slice](docs/sli
 
 With this project open in Unreal Editor, run `./Tools/server.sh reload` after a C++ implementation change. Look for **Reload/Re-instancing Complete** in the editor log. Restart Play In Editor to recreate characters after setup changes. The usual `build` command lets Unreal detect a running editor. For reflected type changes or standalone testing, close the project, run `./Tools/server.sh build-cold`, then restart the server and clients. Standalone sessions do not receive editor patches.
 
-## Ride Aster
+## Ride Naqeeb
 
-The default RideAster feature uses the assets in `Content/Features/RideAster`. Run `./Tools/test-unit.sh HorseGame.RideAster` to check the skeleton and clip durations and `./Tools/test-server.sh RideAsterProbe` to check peer playback.
+The default RideNaqeeb feature uses the assets in `Content/Features/RideNaqeeb`. Run `./Tools/test-unit.sh HorseGame.RideNaqeeb` to check the skeleton and clip durations and `./Tools/test-server.sh RideNaqeebProbe` to check peer playback.
 
-Gaits crossfade over 0.3 s, and jumps over 0.12 s. Aster leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes while standing. The chase camera lags slightly, widens at a gallop and dips on landing. A warm Fresnel overlay brightens Aster's sunlit edges. `Tools/RideAster/rim.py` creates it with the same editor command as the import below.
+Gaits crossfade over 0.3 s, and jumps over 0.12 s. Naqeeb leans into turns, follows the slope, stretches on takeoff and squashes on landing. The tail trails turns, lifts at speed and swishes while standing. The chase camera lags slightly, widens at a gallop and dips on landing. A warm Fresnel overlay brightens Naqeeb's sunlit edges. `Tools/RideNaqeeb/rim.py` creates it with the same editor command as the import below.
 
-To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/aster`.
+To regenerate the assets from the project root with the project closed, run the following commands. The intermediate FBX files go into `build/naqeeb`.
 
 ```sh
-blender -b Art/Aster-Diorama.blend --python-exit-code 1 -P Tools/RideAster/export.py
+blender -b Art/Naqeeb-Diorama.blend --python-exit-code 1 -P Tools/RideNaqeeb/export.py
 "${UE_ROOT:-$HOME/.local/opt/UnrealEngine-5.9.0}/Engine/Binaries/Linux/UnrealEditor-Cmd" \
-  "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/RideAster/import_aster.py" \
+  "$PWD/ReincarnatedAsAHorse.uproject" -run=pythonscript -script="$PWD/Tools/RideNaqeeb/import_naqeeb.py" \
   -nullrhi -unattended -nosound -ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=False
 ```
 
-## Low-poly Aster
+## Low-poly Naqeeb
 
-Open [Aster-Diorama.blend](Art/Aster-Diorama.blend) in Blender 5.2 and press Space, or [watch the preview](Media/Aster-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.
+Open [Naqeeb-Diorama.blend](Art/Naqeeb-Diorama.blend) in Blender 5.2 and press Space, or [watch the preview](Media/Naqeeb-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.
 
 | Action | Frames | Frames per cycle |
 | --- | --- | --- |
@@ -58,17 +58,17 @@ Open [Aster-Diorama.blend](Art/Aster-Diorama.blend) in Blender 5.2 and press Spa
 
 The active camera shows the stride from the side. Select **Trail camera** in the Outliner and press Ctrl+Numpad 0 for the chase view. Both cameras follow the forward travel object.
 
-With the Python dependencies below installed, run `./Tools/diorama.sh` to regenerate the low-poly scene from the packed reference and check the animation. This replaces `Art/Aster-Diorama.blend`.
+With the Python dependencies below installed, run `./Tools/diorama.sh` to regenerate the low-poly scene from the packed reference and check the animation. This replaces `Art/Naqeeb-Diorama.blend`.
 
-## Original Aster reference
+## Original Naqeeb reference
 
-![Aster in the studio](Media/Aster-Rigged.png)
+![Naqeeb in the studio](Media/Naqeeb-Rigged.png)
 
-[Watch the walk, trot, and gallop preview](Media/Aster-Gaits.mp4)
+[Watch the walk, trot, and gallop preview](Media/Naqeeb-Gaits.mp4)
 
 ### Explore the original animation
 
-Open [Aster-Gaits.blend](Art/Aster-Gaits.blend) in Blender 5.2 LTS and press Space in the viewport. The scene contains a 36-bone rig and three repeating actions at 30 fps. The camera follows the horse as it moves forward.
+Open [Naqeeb-Gaits.blend](Art/Naqeeb-Gaits.blend) in Blender 5.2 LTS and press Space in the viewport. The scene contains a 36-bone rig and three repeating actions at 30 fps. The camera follows the horse as it moves forward.
 
 | Action | Timeline frames | Frames per stride |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ Use the NLA Editor to edit the gait strips. The **Forward travel • metres** ob
 
 Open [ReincarnatedAsAHorse.uproject](ReincarnatedAsAHorse.uproject) in Unreal Engine 5.9. The engine is installed separately. The project enables Epic's experimental Unreal MCP plugin.
 
-## Rebuild Aster
+## Rebuild Naqeeb
 
 On Linux, put Blender 5.2 on PATH and run these commands from the repository root.
 
@@ -93,4 +93,4 @@ python -m pip install -r Tools/requirements.txt
 ./Tools/build.sh
 ```
 
-The scripts use the AI-generated coat reference in Art, construct the mesh and rig, solve the limb poses, and write build/Aster-Gaits.blend. The last two steps report stride repeatability and hoof contact. The tracked scene stays unchanged. To replace it with the rebuilt copy, run `blender -b build/Aster-Gaits.blend --python-exit-code 1 -P Tools/pack.py`.
+The scripts use the AI-generated coat reference in Art, construct the mesh and rig, solve the limb poses, and write build/Naqeeb-Gaits.blend. The last two steps report stride repeatability and hoof contact. The tracked scene stays unchanged. To replace it with the rebuilt copy, run `blender -b build/Naqeeb-Gaits.blend --python-exit-code 1 -P Tools/pack.py`.

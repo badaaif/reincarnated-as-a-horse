@@ -2,11 +2,11 @@
 from pathlib import Path
 import unreal as u
 
-src = Path(__file__).resolve().parents[2] / "build/aster"
-dest = "/Game/Features/RideAster"
+src = Path(__file__).resolve().parents[2] / "build/naqeeb"
+dest = "/Game/Features/RideNaqeeb"
 tools = u.AssetToolsHelpers.get_asset_tools()
-for name in ("Aster", "Walk", "Trot", "Canter", "Gallop", "Jump"):
-    mesh = name == "Aster"
+for name in ("Naqeeb", "Walk", "Trot", "Canter", "Gallop", "Jump"):
+    mesh = name == "Naqeeb"
     task = u.AssetImportTask()
     task.filename = str(src / (name + ".fbx"))
     task.destination_path = dest
@@ -28,13 +28,13 @@ for name in ("Aster", "Walk", "Trot", "Canter", "Gallop", "Jump"):
     if mesh:
         ui.skeletal_mesh_import_data.normal_import_method = u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
     else:
-        ui.skeleton = u.load_asset(dest + "/Aster_Skeleton")
+        ui.skeleton = u.load_asset(dest + "/Naqeeb_Skeleton")
     task.options = ui
     tools.import_asset_tasks([task])
-    u.log("ASTER " + str(task.imported_object_paths))
+    u.log("NAQEEB " + str(task.imported_object_paths))
     assert u.load_asset(dest + "/" + name)
     if mesh:
-        asset = u.load_asset(dest + "/Aster")
+        asset = u.load_asset(dest + "/Naqeeb")
         for obj in [asset.skeleton] + [slot.material_interface for slot in asset.materials]:
-            u.log("ASTER " + obj.get_path_name())
+            u.log("NAQEEB " + obj.get_path_name())
             assert u.EditorAssetLibrary.save_loaded_asset(obj, only_if_is_dirty=False)

@@ -1,9 +1,9 @@
-"""Fit low-poly sunglasses and a bandana to Aster and skin them to her rig.
+"""Fit low-poly sunglasses and a bandana to Naqeeb and skin them to her rig.
 
 Run from the repository root:
-    blender -b Art/Aster-Diorama.blend --python-exit-code 1 -P Tools/HorseStyles/model.py
-Writes build/horse-styles/Aster-Styles.blend. Both styles are pushed outward
-until they clear Aster's skin on every frame of every gait.
+    blender -b Art/Naqeeb-Diorama.blend --python-exit-code 1 -P Tools/HorseStyles/model.py
+Writes build/horse-styles/Naqeeb-Styles.blend. Both styles are pushed outward
+until they clear Naqeeb's skin on every frame of every gait.
 """
 import math
 from pathlib import Path
@@ -16,8 +16,8 @@ from mathutils.interpolate import poly_3d_calc
 from mathutils.bvhtree import BVHTree
 
 scene = bpy.context.scene
-rig = scene.objects["ASTER • Pose controls"]
-body = scene.objects["Aster • warmblood"]
+rig = scene.objects["NAQEEB • Pose controls"]
+body = scene.objects["Naqeeb • warmblood"]
 rig.data.pose_position = "REST"
 bpy.context.view_layer.update()
 depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -111,7 +111,7 @@ class Builder:
         return obj
 
 
-# Styles are optional extras: keep them apart from Aster herself.
+# Styles are optional extras: keep them apart from Naqeeb herself.
 wardrobe = bpy.data.collections.new("Horse styles • optional")
 scene.collection.children.link(wardrobe)
 
@@ -306,7 +306,7 @@ def clear(obj, push, step=0.003, whole=False):
             obj.data.update()
             worst[frame] = worst.get(frame, 0) + 1
         else:
-            raise AssertionError(f"{obj.name} still cuts Aster at frame {frame}")
+            raise AssertionError(f"{obj.name} still cuts Naqeeb at frame {frame}")
     far = max(range(len(moved)), key=moved.__getitem__)
     print(obj.name, "moved out up to", round(moved[far], 3), "m at vertex", far,
           "busiest frames", sorted(worst.items(), key=lambda kv: -kv[1])[:4])
@@ -321,4 +321,4 @@ for obj in (shades, bandana):
           sorted(g.name for g in obj.vertex_groups))
 out = Path(bpy.data.filepath).parents[1] / "build/horse-styles"
 out.mkdir(parents=True, exist_ok=True)
-bpy.ops.wm.save_as_mainfile(filepath=str(out / "Aster-Styles.blend"), compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(out / "Naqeeb-Styles.blend"), compress=True)

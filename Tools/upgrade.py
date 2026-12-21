@@ -13,7 +13,7 @@ def get(name):
     return next(o for o in s.objects if o.name.startswith(name))
 
 
-body = get("Aster")
+body = get("Naqeeb")
 tail = get("Tail")
 mane = get("Mane")
 
@@ -305,8 +305,8 @@ for i in range(90):
     )
 get("Seamless").scale = (4, 4, 4)
 # rig
-arm = b.data.armatures.new("Aster | equine skeleton")
-rig = b.data.objects.new("ASTER • Pose controls", arm)
+arm = b.data.armatures.new("Naqeeb | equine skeleton")
+rig = b.data.objects.new("NAQEEB • Pose controls", arm)
 s.collection.objects.link(rig)
 active(rig)
 b.ops.object.mode_set(mode="EDIT")
@@ -530,9 +530,9 @@ for frame, factor in [(1, 0), (19, 0.6), (36, 1), (54, 0.7), (72, 0)]:
             0.11 * sin((frame - 1) * 2 * pi / 71) * (-1 if j >= 3 else 1)
         )
         pb.keyframe_insert("rotation_euler", frame=frame)
-rig.animation_data.action.name = "Aster | foreleg lift and nod"
+rig.animation_data.action.name = "Naqeeb | foreleg lift and nod"
 s.frame_set(1)
-s.render.filepath = "//Aster-Rigged.png"
+s.render.filepath = "//Naqeeb-Rigged.png"
 s.camera.location = (-5, -9, 2.05)
 s.camera.rotation_euler = (
     (Vector((-0.05, 0, 1.14)) - s.camera.location).to_track_quat("-Z", "Y").to_euler()
@@ -549,4 +549,4 @@ rig.show_in_front = False
 for o in s.objects:
     if o.type in ["LIGHT", "CAMERA"]:
         o.hide_set(True)
-b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Aster-Rigged.blend", compress=True)
+b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Naqeeb-Rigged.blend", compress=True)

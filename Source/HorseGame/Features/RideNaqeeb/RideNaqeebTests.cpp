@@ -1,17 +1,17 @@
-#include "Features/RideAster/RideAster.h"
+#include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAsterAssets, "HorseGame.RideAster.Assets",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FNaqeebAssets, "HorseGame.RideNaqeeb.Assets",
                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
-bool FAsterAssets::RunTest(const FString& Parameters)
+bool FNaqeebAssets::RunTest(const FString& Parameters)
 {
-    const auto* Feature = GetDefault<URideAsterFeature>();
+    const auto* Feature = GetDefault<URideNaqeebFeature>();
     const auto* Model = Feature->Model.Get();
-    if (!TestNotNull(TEXT("Aster"), Model) || !TestEqual(TEXT("Clips"), Feature->Clips.Num(), 5))
+    if (!TestNotNull(TEXT("Naqeeb"), Model) || !TestEqual(TEXT("Clips"), Feature->Clips.Num(), 5))
         return false;
     TestEqual(TEXT("Bones"), Model->GetRefSkeleton().GetNum(), 36);
     TestEqual(TEXT("Materials"), Model->GetMaterials().Num(), 6);

@@ -2,7 +2,7 @@
 import bpy
 from pathlib import Path
 
-out = Path(__file__).resolve().parents[1] / "Art" / "Aster-Gaits.blend"
+out = Path(__file__).resolve().parents[1] / "Art" / "Naqeeb-Gaits.blend"
 for image in bpy.data.images:
     if image.name == "coat.png":
         assert image.packed_file

@@ -19,11 +19,11 @@ Use the [four-horse field](paddock/first-playable.md) and the dependencies in th
 
 One horse places a rail. A friend follows a trail to it without voice directions, jumps it and gets one point. Both players see the result.
 
-The [prototype](../README.md#run-local-multiplayer) supplies movement, [Ride Aster](../README.md#ride-aster) and a [test rail](slices.md#use-the-rail-fixture). The rail tests prove that horses can clear an obstacle or get blocked. Players still need a way to create obstacles and score jumps.
+The [prototype](../README.md#run-local-multiplayer) supplies movement, [Ride Naqeeb](../README.md#ride-naqeeb) and a [test rail](slices.md#use-the-rail-fixture). The rail tests prove that horses can clear an obstacle or get blocked. Players still need a way to create obstacles and score jumps.
 
 | Slice | What this contributor owns | How to start alone | Two-player acceptance test |
 | --- | --- | --- | --- |
-| Ride Aster (available) | Horse mesh, gait and jump animation, chase view | Read existing movement and gait in the arena. | Each player can distinguish the other's gaits and see the landing. |
+| Ride Naqeeb (available) | Horse mesh, gait and jump animation, chase view | Read existing movement and gait in the arena. | Each player can distinguish the other's gaits and see the landing. |
 | Place a rail | Preview, placement, overlap checks, removal and session ownership | Use the standard box rail and the existing horses. | Simultaneous requests at the same spot create one rail. A guest cannot delete it. |
 | Clear a rail | Server crossing decision, score and feedback | Use the fixed rail at the origin. | One clean jump scores once. Going around or hitting the rail earns nothing. |
 | Find the jump | A pine path, a visible turn and a destination | Make a [test level](slices.md#build-a-separate-level) ending at the same type of rail. | A friend can find the rail and see the landing without directions. |

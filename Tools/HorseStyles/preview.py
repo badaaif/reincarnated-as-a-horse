@@ -1,6 +1,6 @@
-"""Render close-ups of Aster wearing her styles.
+"""Render close-ups of Naqeeb wearing her styles.
 
-    blender -b build/horse-styles/Aster-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/preview.py [-- FRAME]
+    blender -b build/horse-styles/Naqeeb-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/preview.py [-- FRAME]
 Writes build/horse-styles/preview-*.png: the sunglasses and bandana together
 from four views, then each accessory alone from a view that suits its slot.
 """

@@ -1,10 +1,10 @@
-"""Import the fitted outfits using the existing Ride Aster skeleton."""
+"""Import the fitted outfits using the existing Ride Naqeeb skeleton."""
 from pathlib import Path
 import unreal as u
 
 source = Path(__file__).resolve().parents[2] / "build/horse-styles"
 dest = "/Game/Features/HorseStyles"
-skeleton = u.load_asset("/Game/Features/RideAster/Aster_Skeleton")
+skeleton = u.load_asset("/Game/Features/RideNaqeeb/Naqeeb_Skeleton")
 files = sorted(source.glob("SK_Style_*.fbx"))
 assert skeleton and len(files) == 12
 for path in files:

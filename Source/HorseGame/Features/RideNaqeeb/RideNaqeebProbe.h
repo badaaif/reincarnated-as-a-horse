@@ -1,10 +1,10 @@
 #pragma once
 
 #include "Foundation/PastureProbe.h"
-#include "RideAsterProbe.generated.h"
+#include "RideNaqeebProbe.generated.h"
 
 UCLASS()
-class URideAsterProbe : public UPastureProbe
+class URideNaqeebProbe : public UPastureProbe
 {
     GENERATED_BODY()
 protected:
@@ -19,9 +19,9 @@ private:
 };
 
 UCLASS()
-class URideAsterProbeFeature : public UPastureProbeFeature
+class URideNaqeebProbeFeature : public UPastureProbeFeature
 {
     GENERATED_BODY()
 public:
-    URideAsterProbeFeature() { ProbeClass = URideAsterProbe::StaticClass(); }
+    URideNaqeebProbeFeature() { ProbeClass = URideNaqeebProbe::StaticClass(); }
 };

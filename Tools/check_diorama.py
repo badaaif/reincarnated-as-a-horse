@@ -5,7 +5,7 @@ import numpy as np
 
 scene = bpy.context.scene
 rig = next(o for o in scene.objects if o.type == "ARMATURE")
-body = scene.objects["Aster • warmblood"]
+body = scene.objects["Naqeeb • warmblood"]
 x, y, z = np.array([v.co[:] for v in body.data.vertices]).T
 feet = [
     (y * side > 0) & ((x < 0) == fore) & (z < 0.025)
@@ -16,7 +16,7 @@ strips = rig.animation_data.nla_tracks[0].strips
 cycles = {"Walk": 30, "Trot": 20, "Canter": 18, "Gallop": 15, "Jump": 35}
 assert len(strips) == len(cycles)
 for strip, (name, n) in zip(strips, cycles.items()):
-    assert strip.action.name == "Aster | " + name
+    assert strip.action.name == "Naqeeb | " + name
     rows = []
     poses = []
     for frame in range(round(strip.frame_start), round(strip.frame_end)):

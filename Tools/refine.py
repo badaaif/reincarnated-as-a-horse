@@ -8,8 +8,8 @@ def get(name):
     return next(o for o in s.objects if o.name.startswith(name))
 
 
-rig = get("ASTER")
-body = get("Aster")
+rig = get("NAQEEB")
+body = get("Naqeeb")
 me = body.data
 s.frame_set(1)
 
@@ -98,4 +98,4 @@ s.render.use_persistent_data = True
 s.render.resolution_x = 1620
 s.render.resolution_y = 1080
 s.cycles.samples = 24
-b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Aster-Rigged.blend", compress=True)
+b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Naqeeb-Rigged.blend", compress=True)

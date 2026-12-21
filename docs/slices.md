@@ -26,11 +26,11 @@ Use this guide when adding a playable action, world object, biome or game mechan
 
 ## Own your files
 
-Each slice owns one folder per kind of file, named after the slice in PascalCase. Keep feature-specific asset scripts in `Tools/<Slice>/`, as in [Ride Aster](../README.md#ride-aster).
+Each slice owns one folder per kind of file, named after the slice in PascalCase. Keep feature-specific asset scripts in `Tools/<Slice>/`, as in [Ride Naqeeb](../README.md#ride-naqeeb).
 
 | Slice | Source | Content | Feature name |
 | --- | --- | --- | --- |
-| Ride Aster | `Source/HorseGame/Features/RideAster/` | `Content/Features/RideAster/` | `RideAster` |
+| Ride Naqeeb | `Source/HorseGame/Features/RideNaqeeb/` | `Content/Features/RideNaqeeb/` | `RideNaqeeb` |
 | Place a rail | `Source/HorseGame/Features/RailPlacement/` | `Content/Features/RailPlacement/` | `RailPlacement` |
 | Clear a rail | `Source/HorseGame/Features/RailScoring/` | `Content/Features/RailScoring/` | `RailScoring` |
 | Find the jump | `Source/HorseGame/Features/FindTheJump/` | `Content/Features/FindTheJump/` | `FindTheJump` |
@@ -42,7 +42,7 @@ Check existing bindings before choosing an input. Coordinate new shared bindings
 | Keys | Owner |
 | --- | --- |
 | W A S D, 1–4, Space | Movement (foundation) |
-| C | Ride Aster (camera) |
+| C | Ride Naqeeb (camera) |
 | E, Q, R | Place a rail (place, remove, rotate) |
 
 ## Attach to the game
@@ -67,7 +67,7 @@ public:
 - **Enable a feature.** While developing, pass the same flag to the server and clients. For example, `-PastureFeatures=RailFixture,RailPlacement` enables the fixed rail and the example slice. The name drops the class's leading `U` and trailing `Feature`. Set `bEnabledByDefault = true` in the constructor when ready for normal play. Test that configuration too. Keep test probes opt-in.
 - **Arena-wide setup** goes in `OnWorldBeginPlay`. Spawn replicated actors there when `World.GetNetMode() != NM_Client`, as [RailFixture.cpp](../Source/HorseGame/Features/RailFixture/RailFixture.cpp) does.
 - **Per-horse behaviour** goes in a component added from `HorseReady`. Use `AddReplicatedComponent` for anything with Server RPCs or replicated state. Add a plain component with `NewObject` and `RegisterComponent` for client-only visuals.
-- **Movement and gait** are read-only for slices: `Horse.Gait`, `Horse.GetVelocity()`, `Horse.GetCharacterMovement()->IsFalling()` and `AHorseRunner::GaitSpeed`. Ride Aster may hide `Horse.GetPlaceholder()` and tune `Horse.GetBoom()`.
+- **Movement and gait** are read-only for slices: `Horse.Gait`, `Horse.GetVelocity()`, `Horse.GetCharacterMovement()->IsFalling()` and `AHorseRunner::GaitSpeed`. Ride Naqeeb may hide `Horse.GetPlaceholder()` and tune `Horse.GetBoom()`.
 
 ## Use the rail fixture
 

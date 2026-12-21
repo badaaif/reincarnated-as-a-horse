@@ -1,4 +1,4 @@
-"""Run on the packed Aster reference from the project root."""
+"""Run on the packed Naqeeb reference from the project root."""
 
 import bpy as b
 import json, sys, random
@@ -11,7 +11,7 @@ from strides import animate
 s = b.context.scene
 rig = next(o for o in s.objects if o.type == "ARMATURE")
 carrier = rig.parent
-body = s.objects["Aster • warmblood"]
+body = s.objects["Naqeeb • warmblood"]
 tail = s.objects["Tail • dock and locks"]
 cam = s.camera
 for o in list(s.objects):
@@ -223,5 +223,5 @@ for area in b.context.screen.areas:
         sp.shading.color_type = "MATERIAL"
 b.data.orphans_purge(do_recursive=True)
 b.ops.wm.save_as_mainfile(
-    filepath=str(Path("Art/Aster-Diorama.blend").resolve()), compress=True
+    filepath=str(Path("Art/Naqeeb-Diorama.blend").resolve()), compress=True
 )

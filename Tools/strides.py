@@ -19,7 +19,7 @@ def animate(s, rig, carrier, gaits):
     dist = 0
     for name, N, stride, reps, frames in gaits:
         s.timeline_markers.new(name, frame=start)
-        act = b.data.actions.new("Aster | " + name)
+        act = b.data.actions.new("Naqeeb | " + name)
         ad.action = act
         act.use_fake_user = True
         for k, poses in enumerate(frames + [frames[0]]):

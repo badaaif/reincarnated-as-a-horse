@@ -83,14 +83,14 @@ Separate letting go, getting up, rescuing one object and resetting the whole sce
 
 ## Repository fit
 
-At the planning baseline, [Pasture](../../Source/HorseGame/Pasture.cpp) supplies the replicated gait, movement and jump. [Ride Aster](../../Source/HorseGame/Features/RideAster/RideAster.cpp) creates the animated model on rendered peers. The dedicated server has no Aster mesh to interrogate. Use an authoritative gameplay reach volume relative to the horse and a bounded aim direction. Match the muzzle animation to that result. Do not drive reach from a client bone transform.
+At the planning baseline, [Pasture](../../Source/HorseGame/Pasture.cpp) supplies the replicated gait, movement and jump. [Ride Naqeeb](../../Source/HorseGame/Features/RideNaqeeb/RideNaqeeb.cpp) creates the animated model on rendered peers. The dedicated server has no Naqeeb mesh to interrogate. Use an authoritative gameplay reach volume relative to the horse and a bounded aim direction. Match the muzzle animation to that result. Do not drive reach from a client bone transform.
 
 - Follow [Build a slice](../slices.md). Isolate the level and each behaviour under its own feature. Use [UPastureFeature](../../Source/HorseGame/Foundation/PastureFeature.h) for world and horse setup. Keep any shared foundation changes separate. Preserve the existing camera, gait controls, B on the planet globe, Escape menus and reserved rail keys.
 - Let the owning player request intent and predict cosmetic anticipation. The server checks reach, line of sight, consent, occupancy, state, cooldown and reset generation. It owns contact, movement outcomes, claims and release. If a prediction fails, return to the real pose and explain it.
 - Replicate durable outcomes such as who holds which grip, cart motion, passenger status, plank angle, body state and reset generation. Play isolated impact sounds, calls and dust once. Late joiners inherit the present, never a backlog of jokes.
 - Start with one simple collision body per prop and bounded forces. Test a loaded cart before modelling independent suspension. Interpolate remote motion. Keep correction small enough that a peer can time a jump. When the cart goes quiet let it sleep.
 - [The existing probe](../../Source/HorseGame/Foundation/PastureProbe.cpp) and [network test](../../Tools/test-server.sh) are two-player checks. Add a separate four-client run with per-client identity and assertions. Keep the existing two-client path. Include delay, disconnect and rejoin while moving, a simultaneous claim, an inverted cart and reset during a grab.
-- Review from gameplay size with low-poly Aster. Keep the silhouette of the tow loop distinct from the side grip. Hear a loaded axle, a muffled call, a bale thud and a failed kick without a scoreboard. Use [the verification rules](../contributing.md#verify-the-candidate) for every integrated change.
+- Review from gameplay size with low-poly Naqeeb. Keep the silhouette of the tow loop distinct from the side grip. Hear a loaded axle, a muffled call, a bale thud and a failed kick without a scoreboard. Use [the verification rules](../contributing.md#verify-the-candidate) for every integrated change.
 
 ## Stop line
 

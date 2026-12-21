@@ -12,7 +12,7 @@ for bone in rig.pose.bones:
     bone.matrix_basis.identity()
 bpy.context.view_layer.update()
 bpy.ops.object.select_all(action="DESELECT")
-body = scene.objects["Aster • warmblood"]
+body = scene.objects["Naqeeb • warmblood"]
 for obj in rig.children:
     if obj.type != "MESH":
         continue
@@ -27,7 +27,7 @@ for obj in rig.children:
         obj.matrix_world = matrix
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
-body.name = "Aster"
+body.name = "Naqeeb"
 rig.select_set(True)
 
 # Bake centimetres into both bind and animated transforms. An FBX armature
@@ -35,7 +35,7 @@ rig.select_set(True)
 scene.unit_settings.scale_length = 0.01
 for obj in (body, rig):
     obj.data.transform(Matrix.Scale(100, 4))
-out = Path(bpy.data.filepath).parents[1] / "build/aster"
+out = Path(bpy.data.filepath).parents[1] / "build/naqeeb"
 out.mkdir(parents=True, exist_ok=True)
 
 
@@ -48,10 +48,10 @@ def export(name, animated):
     )
 
 
-export("Aster", False)
+export("Naqeeb", False)
 body.select_set(False)
 for name in ("Walk", "Trot", "Canter", "Gallop", "Jump"):
-    action = bpy.data.actions["Aster | " + name]
+    action = bpy.data.actions["Naqeeb | " + name]
     for layer in action.layers:
         for strip in layer.strips:
             for bag in strip.channelbags:

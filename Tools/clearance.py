@@ -40,4 +40,4 @@ r.inputs[2].default_value = 0.32
 l(sep.outputs["Z"], r.inputs[0])
 l(r.outputs[0], n.get("Principled BSDF").inputs["Alpha"])
 s.frame_set(1)
-b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Aster-Rigged.blend", compress=True)
+b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Naqeeb-Rigged.blend", compress=True)

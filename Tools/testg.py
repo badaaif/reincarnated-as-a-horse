@@ -1,7 +1,7 @@
 import bpy as b, numpy as np
 
 s = b.context.scene
-body = next(i for i in s.objects if i.name.startswith("Aster"))
+body = next(i for i in s.objects if i.name.startswith("Naqeeb"))
 body.modifiers[-1].show_viewport = False
 v = np.array([v.co[:] for v in body.data.vertices])
 x, y, z = v.T

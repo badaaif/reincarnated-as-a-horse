@@ -1,7 +1,7 @@
-"""Create Aster's rim light: an additive Fresnel overlay, brightest on the sunlit edge."""
+"""Create Naqeeb's rim light: an additive Fresnel overlay, brightest on the sunlit edge."""
 import unreal as u
 
-root = "/Game/Features/RideAster"
+root = "/Game/Features/RideNaqeeb"
 edit = u.MaterialEditingLibrary
 if u.EditorAssetLibrary.does_asset_exist(root + "/Rim"):
     u.EditorAssetLibrary.delete_asset(root + "/Rim")

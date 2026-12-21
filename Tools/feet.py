@@ -1,7 +1,7 @@
 import bpy as b, numpy as np, json
 
 s = b.context.scene
-body = next(o for o in s.objects if o.name.startswith("Aster"))
+body = next(o for o in s.objects if o.name.startswith("Naqeeb"))
 p = np.array([v.co[:] for v in body.data.vertices])
 x, z, y = p.T
 x = x * 225 + 390

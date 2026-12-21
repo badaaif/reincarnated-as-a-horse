@@ -1,14 +1,14 @@
-#include "Features/RideAster/AsterAnim.h"
+#include "Features/RideNaqeeb/NaqeebAnim.h"
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
 
-void FAsterAnimProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
+void FNaqeebAnimProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
 {
     FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
-    Pose = CastChecked<UAsterAnim>(Instance)->Pose;
+    Pose = CastChecked<UNaqeebAnim>(Instance)->Pose;
 }
 
-bool FAsterAnimProxy::Evaluate(FPoseContext& Output)
+bool FNaqeebAnimProxy::Evaluate(FPoseContext& Output)
 {
     auto Sample = [](UAnimSequence* Clip, float Time, FPoseContext& Into) {
         if (!Clip)

@@ -11,7 +11,7 @@ for pb in rig.pose.bones:
     pb.matrix_basis.identity()
     pb.rotation_mode = "QUATERNION"
 s.timeline_markers.clear()
-body = next(i for i in s.objects if i.name.startswith("Aster"))
+body = next(i for i in s.objects if i.name.startswith("Naqeeb"))
 groups = body.vertex_groups
 for v in body.data.vertices:
     x, z, y = v.co
@@ -70,10 +70,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 from strides import animate
 
 animate(s, rig, carrier, json.load(open("poses.json")))
-s.render.filepath = "//Aster-Gaits-"
+s.render.filepath = "//Naqeeb-Gaits-"
 s.render.resolution_x = 1440
 s.render.resolution_y = 960
 s.render.use_persistent_data = True
 s.frame_set(2)
 s.frame_set(1)
-b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Aster-Gaits.blend", compress=True)
+b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Naqeeb-Gaits.blend", compress=True)

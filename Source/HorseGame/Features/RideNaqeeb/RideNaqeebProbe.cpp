@@ -1,11 +1,11 @@
-#include "Features/RideAster/RideAsterProbe.h"
-#include "Features/RideAster/RideAster.h"
+#include "Features/RideNaqeeb/RideNaqeebProbe.h"
+#include "Features/RideNaqeeb/RideNaqeeb.h"
 #include "Animation/AnimSequence.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Pasture.h"
 
-void URideAsterProbe::Drive(AHorseRunner& Self, float DeltaTime)
+void URideNaqeebProbe::Drive(AHorseRunner& Self, float DeltaTime)
 {
     const int32 Index = FMath::Min(3, int32(Elapsed / 1.5f));
     if (Requested != Index)
@@ -21,9 +21,9 @@ void URideAsterProbe::Drive(AHorseRunner& Self, float DeltaTime)
         Self.StopJumping();
 }
 
-void URideAsterProbe::Watch(AHorseRunner& Peer, float DeltaTime)
+void URideNaqeebProbe::Watch(AHorseRunner& Peer, float DeltaTime)
 {
-    auto* Mesh = Peer.FindComponentByClass<UAsterMesh>();
+    auto* Mesh = Peer.FindComponentByClass<UNaqeebMesh>();
     if (!Mesh || !Mesh->GetAnimInstance() || Peer.GetPlaceholder()->IsVisible())
     {
         Fail(TEXT("missing animated mesh or visible cone"));

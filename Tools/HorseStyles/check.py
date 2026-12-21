@@ -1,7 +1,7 @@
-"""Fail if a style cuts into Aster on any frame of walk, trot, canter, gallop or jump.
+"""Fail if a style cuts into Naqeeb on any frame of walk, trot, canter, gallop or jump.
 
-    blender -b build/horse-styles/Aster-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/check.py
-Each style may let some of Aster pass through it, named in its `lets_through`
+    blender -b build/horse-styles/Naqeeb-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/check.py
+Each style may let some of Naqeeb pass through it, named in its `lets_through`
 property: "Mane" (the mane falls over it), "Ear" (ears poke through a brim) or
 "Tail" (the tail swings over it).
 """
@@ -10,8 +10,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 scene = bpy.context.scene
-rig = scene.objects["ASTER • Pose controls"]
-body = scene.objects["Aster • warmblood"]
+rig = scene.objects["NAQEEB • Pose controls"]
+body = scene.objects["Naqeeb • warmblood"]
 wardrobe = bpy.data.collections["Horse styles • optional"]
 styles = list(wardrobe.objects)
 horse = [o for o in rig.children if o.type == "MESH" and o not in styles]
@@ -52,7 +52,7 @@ def crossings(skin, point, direction):
 
 
 def under(skin, point):
-    """True if `point` lies beneath Aster's skin: the nearest face points away
+    """True if `point` lies beneath Naqeeb's skin: the nearest face points away
     from it and rays both up and sideways cross the skin an odd number of times."""
     near, normal, _, _ = skin.find_nearest(point)
     if near is None or (point - near).dot(normal) > -1e-4:
@@ -93,4 +93,4 @@ for strip in rig.animation_data.nla_tracks[0].strips:
     failures += [f"{strip.action.name}: {s} cuts {p} ({h} pairs, frame {f})"
                  for (s, p), (h, f) in worst.items()]
 assert not failures, "\n".join(failures)
-print(f"All {len(styles)} styles clear of Aster in every gait")
+print(f"All {len(styles)} styles clear of Naqeeb in every gait")

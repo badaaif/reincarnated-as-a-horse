@@ -1,10 +1,10 @@
-"""Export each style as a skeletal mesh on Aster's skeleton, in centimetres.
+"""Export each style as a skeletal mesh on Naqeeb's skeleton, in centimetres.
 
-    blender -b build/horse-styles/Aster-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/export.py
+    blender -b build/horse-styles/Naqeeb-Styles.blend --python-exit-code 1 -P Tools/HorseStyles/export.py
 Writes build/horse-styles/SK_Style_<Name>.fbx for every style in the
 "Horse styles • optional" collection, named from the words before " • ", such
 as SK_Style_BellCollar.fbx. Same axes, scale and skeleton as
-Tools/RideAster/export.py, so Unreal can import them onto Aster_Skeleton.
+Tools/RideNaqeeb/export.py, so Unreal can import them onto Naqeeb_Skeleton.
 """
 from pathlib import Path
 

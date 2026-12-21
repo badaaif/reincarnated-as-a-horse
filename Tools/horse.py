@@ -252,7 +252,7 @@ loft(
     ],
     39,
 )
-body = finish("Aster • warmblood", True)
+body = finish("Naqeeb • warmblood", True)
 tail = [
     (157, 582, 602, 7),
     (170, 598, 648, 16),
@@ -362,7 +362,7 @@ s.cycles.use_denoising = True
 s.render.resolution_x = 1800
 s.render.resolution_y = 1200
 s.render.resolution_percentage = 100
-s.render.filepath = D + "Aster.png"
+s.render.filepath = D + "Naqeeb.png"
 s.view_settings.view_transform = "AgX"
 s.view_settings.look = "AgX - Medium High Contrast"
 for a in b.context.screen.areas:
@@ -374,4 +374,4 @@ b.ops.object.select_all(action="DESELECT")
 body.select_set(True)
 b.context.view_layer.objects.active = body
 b.ops.file.pack_all()
-b.ops.wm.save_as_mainfile(filepath=D + "Aster.blend")
+b.ops.wm.save_as_mainfile(filepath=D + "Naqeeb.blend")

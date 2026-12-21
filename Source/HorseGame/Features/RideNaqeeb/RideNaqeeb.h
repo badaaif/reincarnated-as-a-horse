@@ -3,17 +3,17 @@
 #include "CoreMinimal.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Foundation/PastureFeature.h"
-#include "RideAster.generated.h"
+#include "RideNaqeeb.generated.h"
 
 class UAnimSequence;
 class UMaterialInterface;
 
 UCLASS()
-class URideAsterFeature : public UPastureFeature
+class URideNaqeebFeature : public UPastureFeature
 {
     GENERATED_BODY()
 public:
-    URideAsterFeature();
+    URideNaqeebFeature();
     virtual void HorseReady(AHorseRunner& Horse) override;
 
     UPROPERTY()
@@ -22,13 +22,13 @@ public:
     UPROPERTY()
     TArray<TObjectPtr<UAnimSequence>> Clips;
 
-    // A warm Fresnel rim drawn over the coat so Aster separates from grass and shade.
+    // A warm Fresnel rim drawn over the coat so Naqeeb separates from grass and shade.
     UPROPERTY()
     TObjectPtr<UMaterialInterface> Rim;
 };
 
 UCLASS()
-class UAsterMesh : public USkeletalMeshComponent
+class UNaqeebMesh : public USkeletalMeshComponent
 {
     GENERATED_BODY()
 public:
@@ -39,7 +39,7 @@ public:
     float CurrentTime() const { return Time; }
 
     UPROPERTY()
-    TObjectPtr<URideAsterFeature> Feature;
+    TObjectPtr<URideNaqeebFeature> Feature;
 
 private:
     void Feel(class AHorseRunner& Horse, float Delta, bool bFalling, float Speed);

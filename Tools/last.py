@@ -43,7 +43,7 @@ def taper(m, core):
 
 taper(tail.data, True)
 taper(me, False)
-body = get("Aster")
+body = get("Naqeeb")
 m = body.data
 p = xyz(m)
 x = p[:, 0] * 225 + 390
@@ -53,7 +53,7 @@ v = np.empty(len(x), "f")
 f.data.foreach_get("value", v)
 v *= 1 - 0.95 * np.exp(-(((x - 593) / 37) ** 2) - ((y - 166) / 14) ** 2)
 f.data.foreach_set("value", v)
-arm = get("ASTER")
+arm = get("NAQEEB")
 arm.show_in_front = True
 s.frame_set(1)
-b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Aster-Rigged.blend", compress=True)
+b.ops.wm.save_as_mainfile(filepath=os.getcwd() + "/Naqeeb-Rigged.blend", compress=True)

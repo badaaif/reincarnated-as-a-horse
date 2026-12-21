@@ -36,7 +36,7 @@ For code, content, configuration or build changes, run these checks in an isolat
 ./Tools/test-server.sh
 ./Tools/test-server.sh RailFixture RailJumpProbe
 ./Tools/test-server.sh RailFixture RailBlockProbe
-./Tools/test-server.sh RideAsterProbe
+./Tools/test-server.sh RideNaqeebProbe
 ```
 
 Require a successful build, every expected test accounted for, and both clients passing each probe. Run all additional gameplay probes documented by the affected slices, including successful and rejected actions. Check late joins for persistent session state and a restart when changing saved data. For runtime or visual changes, also run the [rendered gameplay check](#rendered-gameplay-check). For documentation alone, check instructions against the checkout, relative links, anchors and `git diff --check` against the base.
