@@ -7,16 +7,15 @@ dest = "/Game/Features/RideNaqeeb"
 tools = u.AssetToolsHelpers.get_asset_tools()
 mesh_only = "-NaqeebMeshOnly" in u.SystemLibrary.get_command_line().split()
 clips = ("Walk", "Trot", "Canter", "Gallop", "Jump")
-if mesh_only:
-    skeleton = u.load_asset(dest + "/Naqeeb_Skeleton")
-    assert skeleton
+skeleton = u.load_asset(dest + "/Naqeeb_Skeleton")
+assert skeleton
 
 for name in (("Naqeeb",) if mesh_only else ("Naqeeb", *clips)):
     mesh = name == "Naqeeb"
     task = u.AssetImportTask()
     task.filename = str(src / (name + ".fbx"))
     task.destination_path = dest
-    task.destination_name = name
+    task.destination_name = "NaqeebBay" if mesh else name
     task.automated = True
     task.replace_existing = True
     task.save = True
@@ -31,18 +30,15 @@ for name in (("Naqeeb",) if mesh_only else ("Naqeeb", *clips)):
     ui.import_materials = mesh and not mesh_only
     ui.import_textures = False
     ui.create_physics_asset = False
-    if mesh_only:
-        ui.skeleton = skeleton
+    ui.skeleton = skeleton
     if mesh:
         ui.skeletal_mesh_import_data.normal_import_method = u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
-    else:
-        ui.skeleton = u.load_asset(dest + "/Naqeeb_Skeleton")
     task.options = ui
     tools.import_asset_tasks([task])
     u.log("NAQEEB " + str(task.imported_object_paths))
-    assert task.imported_object_paths and u.load_asset(dest + "/" + name)
+    assert task.imported_object_paths and u.load_asset(dest + "/" + task.destination_name)
     if mesh:
-        asset = u.load_asset(dest + "/Naqeeb")
+        asset = u.load_asset(dest + "/NaqeebBay")
         if mesh_only:
             assert asset.skeleton == skeleton
             materials = {slot.material_interface.get_name() for slot in asset.materials}

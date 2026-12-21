@@ -21,7 +21,9 @@ URideNaqeebFeature::URideNaqeebFeature()
 {
     bEnabledByDefault = true;
     static ConstructorHelpers::FObjectFinder<USkeletalMesh> Naqeeb(TEXT("/Game/Features/RideNaqeeb/Naqeeb.Naqeeb"));
-    Model = Naqeeb.Object;
+    ClassicModel = Naqeeb.Object;
+    static ConstructorHelpers::FObjectFinder<USkeletalMesh> Bay(TEXT("/Game/Features/RideNaqeeb/NaqeebBay.NaqeebBay"));
+    Model = Bay.Object;
     for (const TCHAR* Name : {TEXT("Walk"), TEXT("Trot"), TEXT("Canter"), TEXT("Gallop"), TEXT("Jump")})
     {
         const FString Path = FString::Printf(TEXT("/Game/Features/RideNaqeeb/%s.%s"), Name, Name);

@@ -22,6 +22,9 @@ public:
     TObjectPtr<USkeletalMesh> Model;
 
     UPROPERTY()
+    TObjectPtr<USkeletalMesh> ClassicModel;
+
+    UPROPERTY()
     TArray<TObjectPtr<UAnimSequence>> Clips;
 
     // A warm Fresnel rim drawn over the coat so Naqeeb separates from grass and shade.

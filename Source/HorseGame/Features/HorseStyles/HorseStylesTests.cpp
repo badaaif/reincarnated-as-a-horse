@@ -174,6 +174,12 @@ bool FHorseLookPaint::RunTest(const FString&)
                                      (Slot.MaterialInterface && Slot.MaterialInterface->GetName().Contains(Key));
                           }));
     auto* Feature = NewObject<UHorseStylesFeature>(GetTransientPackage());
+    const auto* Classic = GetDefault<URideNaqeebFeature>()->ClassicModel.Get();
+    if (TestNotNull(TEXT("Classic model"), Classic))
+    {
+        TestTrue(TEXT("Distinct silhouettes"), Classic != Naqeeb);
+        TestTrue(TEXT("Same wardrobe rig"), Classic->GetSkeleton() == Naqeeb->GetSkeleton());
+    }
     TestNotNull(TEXT("Coat material"), Feature->CoatMaterial());
     return true;
 }
