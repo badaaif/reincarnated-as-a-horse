@@ -32,6 +32,11 @@ struct FDefinition
 // and -BiomeVista=0 to drop the authored sightline.
 HORSEGAME_API FDefinition FromCommandLine(const TCHAR* CommandLine);
 HORSEGAME_API biome::Recipe ToRecipe(const FDefinition& Definition);
+
+// A caller's authored overrides as eight values each (u0, v0, u1, v1, halfWidth, then solids,
+// understory and ground cover as 0 or 1), so they replicate with the definition.
+HORSEGAME_API TArray<double> PackOverrides(const std::vector<biome::Override>& Overrides);
+HORSEGAME_API bool UnpackOverrides(const TArray<double>& Values, std::vector<biome::Override>& Overrides);
 } // namespace BiomeRecipesArt
 
 // One biome on every patch of the generation field: grass, flowers, stones, trees, understory and
@@ -50,6 +55,9 @@ public:
 
     static ABiomeRecipes* Find(const UWorld* World);
     void Configure(const BiomeRecipesArt::FDefinition& Definition);
+    // Server only, before spawning finishes: clearings a caller adds to the recipe, such as
+    // MeadowReview's quiet centre and route corridor.
+    void ConfigureOverrides(const std::vector<biome::Override>& Extra);
     BiomeRecipesArt::FDefinition Definition() const { return {From, To, BlendFrom, BlendTo, bVista}; }
 
     bool IsBuilt() const { return bBuilt; }
@@ -80,6 +88,10 @@ private:
 
     UPROPERTY(Replicated)
     bool bVista = true;
+
+    // BiomeRecipesArt::PackOverrides of the caller's clearings.
+    UPROPERTY(Replicated)
+    TArray<double> ExtraOverrides;
 
     // Set once the server has built, so clients and late joiners can compare.
     UPROPERTY(Replicated)
