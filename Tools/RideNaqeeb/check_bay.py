@@ -44,6 +44,21 @@ for obj in rig.children:
 assert materials == {"Copper bay", "Espresso", "Ivory", "Slate", "Velvet", "Obsidian"}
 print("Bay", triangles, "triangles,", len(materials), "paint slots")
 
+# A seam between the coat and muzzle must have the same paint on both sides.
+head = scene.objects["Head • blaze"].data
+mask = head.attributes["MuzzleWeight"]
+assert mask.domain == "POINT"
+assert any(0.1 < entry.value < 0.9 for entry in mask.data)
+paint = head.color_attributes["Pigment"].data
+seam = {}
+for face in head.polygons:
+    slot = head.materials[face.material_index].name
+    if slot in ("Copper bay", "Velvet"):
+        for i in face.loop_indices:
+            seam.setdefault(head.loops[i].vertex_index, {})[slot] = paint[i].color[:3]
+edges = [values for values in seam.values() if len(values) == 2]
+assert edges and all(math.dist(values["Copper bay"], values["Velvet"]) < 0.001 for values in edges)
+
 # One continuous body includes all four hooves. Ignore adjacent faces that share a vertex.
 # The individual hair locks intentionally overlap each other and the neck.
 faces = [tuple(t.vertices) for t in body.data.loop_triangles]
