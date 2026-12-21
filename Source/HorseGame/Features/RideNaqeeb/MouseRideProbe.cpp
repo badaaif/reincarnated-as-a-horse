@@ -45,8 +45,8 @@ void UMouseRideProbe::Drive(AHorseRunner& Self, float Dt)
     Hold(EKeys::A, 4.55f, 4.97f);
     Hold(EKeys::S, 5.5f, 6.6f);
     Hold(EKeys::W, 7, 9);
-    Hold(EKeys::LeftControl, 7, 8);
-    Hold(EKeys::LeftShift, 8, 9);
+    Hold(EKeys::LeftShift, 7, 8);
+    Hold(EKeys::LeftControl, 8, 9);
     if (Edge(9.4f))
     {
         PC->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseX, IE_Axis, 250, 1));

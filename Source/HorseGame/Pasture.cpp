@@ -170,8 +170,8 @@ void AHorseRunner::Tick(float DeltaSeconds)
         PC->SetControlRotation(FRotator(0, GetActorRotation().Yaw, 0));
     }
     const auto Down = [&](FKey K) { return Active && PC->IsInputKeyDown(K); };
-    const bool Slow = Mouse && (Down(EKeys::LeftShift) || Down(EKeys::RightShift));
-    const bool Fast = Mouse && (Down(EKeys::LeftControl) || Down(EKeys::RightControl));
+    const bool Fast = Mouse && (Down(EKeys::LeftShift) || Down(EKeys::RightShift));
+    const bool Slow = Mouse && (Down(EKeys::LeftControl) || Down(EKeys::RightControl));
     if (Active)
         for (const auto& Press : Presses)
         {

@@ -982,7 +982,7 @@ int32 STrailMenu::OnPaint(const FPaintArgs&, const FGeometry& G, const FSlateRec
                           TEXT("1 / 2    WALK / TROT"), TEXT("3 / 4    CANTER / GALLOP"), TEXT("SPACE    JUMP")});
         else
             Lines.Append({TEXT("MOUSE    LOOK AND TURN"), TEXT("W / S    FORWARD / BACK     A / D    STRAFE"),
-                          TEXT("CTRL    GALLOP     SHIFT    WALK"), TEXT("1 - 4    GAIT     SPACE    JUMP"),
+                          TEXT("SHIFT    GALLOP     CTRL    WALK"), TEXT("1 - 4    GAIT     SPACE    JUMP"),
                           TEXT("ALT    FREE LOOK     WHEEL    ZOOM"), TEXT("F5    CHANGE VIEW")});
         if (Feature->InField())
             Lines.Append({TEXT("TAB    HERD"), TEXT("I    INVITE")});
