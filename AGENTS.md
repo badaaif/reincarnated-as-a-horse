@@ -15,6 +15,17 @@ When asked to play, build, catch up, suggest ideas or publish, follow [Play and 
 
 For ordinary builds, [verify the integrated commit](docs/contributing.md#verify-the-candidate) and automatically [publish it](docs/contributing.md#publish) when all required checks pass. A request for a PR or local work takes precedence.
 
+## Project skills
+
+Open the relevant guide in [`.agents/skills/`](.agents/skills/) as needed. Follow this project's slice layout, multiplayer rules and verification steps when adapting examples.
+
+- **Unreal Engine** — [C++ Gameplay](.agents/skills/unreal-cpp-gameplay/SKILL.md) and [Behavior Trees](.agents/skills/unreal-behavior-trees/SKILL.md)
+- **Riding and feedback** — [Game Feel](.agents/skills/game-feel/SKILL.md), [Audio Design](.agents/skills/audio-design/SKILL.md), [Camera Systems](.agents/skills/camera-systems/SKILL.md) and [Physics Tuning](.agents/skills/physics-tuning/SKILL.md)
+- **World and characters** — [Game AI](.agents/skills/game-ai/SKILL.md) and [Procedural Generation](.agents/skills/procedural-gen/SKILL.md)
+- **Experiments** — [Prototype Fast](.agents/skills/prototype-fast/SKILL.md)
+
+These guides and their references come from [awesome-gamedev-agent-skills v3.1.0](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/2edd54a2af7234030770e862b155057df79988be/skills) under the [Apache 2.0 license](.agents/skills/LICENSE). See the [upstream notice](.agents/skills/NOTICE).
+
 ## Gameplay performance
 
 **80+ FPS is a hard minimum during gameplay.** For any change that can affect runtime performance, [measure a rendered multiplayer client](docs/contributing.md#rendered-gameplay-check) from the gameplay camera. Block automatic publication if performance falls below the floor or remains unverified.
