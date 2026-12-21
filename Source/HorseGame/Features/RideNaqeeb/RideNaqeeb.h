@@ -38,6 +38,10 @@ public:
     UAnimSequence* CurrentClip() const { return Clip; }
     float CurrentTime() const { return Time; }
 
+    // Degrees the head turns about the up axis at the poll. Other slices set it each frame
+    // (SpinJump); RideNaqeeb never changes it.
+    float HeadSpin = 0;
+
     UPROPERTY()
     TObjectPtr<URideNaqeebFeature> Feature;
 
@@ -55,6 +59,11 @@ private:
     float PreviousTime = 0;
     float Fade = 1;
     float FadeLength = .3f;
+
+    // Airborne frames: where the capsule left the ground and how far through the arc it is.
+    float TakeoffZ = 0;
+    float AirT = 0;
+    bool bKnowTakeoff = false;
 
     // Secondary motion, all springs: body lean and pitch, squash, tail, camera.
     float LastYaw = 0;

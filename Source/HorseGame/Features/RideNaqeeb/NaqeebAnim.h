@@ -6,7 +6,7 @@
 
 class UAnimSequence;
 
-// What the game thread asks for each frame: up to two clips crossfaded, plus a tail offset.
+// What the game thread asks for each frame: up to two clips crossfaded, plus tail and head offsets.
 struct FNaqeebPose
 {
     UAnimSequence* From = nullptr; // null is the standing rest pose
@@ -16,6 +16,7 @@ struct FNaqeebPose
     float Alpha = 1; // weight of To
     float TailSwing = 0; // degrees about the up axis, spread along the tail
     float TailLift = 0; // degrees, positive raises the tail
+    float HeadSpin = 0; // degrees about the up axis, turning the head at the poll
 };
 
 struct FNaqeebAnimProxy : public FAnimInstanceProxy

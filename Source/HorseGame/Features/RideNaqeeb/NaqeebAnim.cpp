@@ -2,6 +2,25 @@
 #include "Animation/AnimSequence.h"
 #include "AnimationRuntime.h"
 
+namespace
+{
+// Component-space rotation of a bone's parents.
+FQuat ParentRotation(const FCompactPose& Pose, FCompactPoseBoneIndex Bone)
+{
+    FQuat Parent = FQuat::Identity;
+    const FBoneContainer& Bones = Pose.GetBoneContainer();
+    for (FCompactPoseBoneIndex Up = Bones.GetParentBoneIndex(Bone); Up != INDEX_NONE; Up = Bones.GetParentBoneIndex(Up))
+        Parent = Pose[Up].GetRotation() * Parent;
+    return Parent;
+}
+
+FCompactPoseBoneIndex FindBone(const FBoneContainer& Bones, FName Name)
+{
+    const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(Name);
+    return Mesh == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+}
+} // namespace
+
 void FNaqeebAnimProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
 {
     FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
@@ -29,27 +48,33 @@ bool FNaqeebAnimProxy::Evaluate(FPoseContext& Output)
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Blended, Other, Pose.Alpha);
     }
 
-    // Rotate each tail bone about component-space axes, so the offset is independent of how
-    // the bones were oriented in Blender. The model faces -X; +Y is lateral and +Z is up.
+    // Offsets rotate bones about component-space axes, so they are independent of how the bones
+    // were oriented in Blender. The model faces -X; +Y is lateral and +Z is up.
+    const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+
+    // The head turns at the poll and carries the ears and anything worn on it.
+    if (!FMath::IsNearlyZero(Pose.HeadSpin))
+    {
+        const FCompactPoseBoneIndex Head = FindBone(Bones, TEXT("Head"));
+        if (Head != INDEX_NONE)
+        {
+            const FQuat Parent = ParentRotation(Output.Pose, Head);
+            const FQuat Offset(FVector::UpVector, FMath::DegreesToRadians(Pose.HeadSpin));
+            FTransform& Local = Output.Pose[Head];
+            Local.SetRotation((Parent.Inverse() * Offset * Parent * Local.GetRotation()).GetNormalized());
+        }
+    }
+
     if (FMath::IsNearlyZero(Pose.TailSwing) && FMath::IsNearlyZero(Pose.TailLift))
         return true;
-    const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
-    const int32 First = Bones.GetPoseBoneIndexForBoneName(TEXT("Tail1"));
-    if (First == INDEX_NONE)
-        return true;
-    FCompactPoseBoneIndex Bone = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(First));
+    FCompactPoseBoneIndex Bone = FindBone(Bones, TEXT("Tail1"));
     if (Bone == INDEX_NONE)
         return true;
-    FQuat Parent = FQuat::Identity;
-    for (FCompactPoseBoneIndex Up = Bones.GetParentBoneIndex(Bone); Up != INDEX_NONE; Up = Bones.GetParentBoneIndex(Up))
-        Parent = Output.Pose[Up].GetRotation() * Parent;
+    FQuat Parent = ParentRotation(Output.Pose, Bone);
     static const FName Names[] = {TEXT("Tail1"), TEXT("Tail2"), TEXT("Tail3"), TEXT("Tail4"), TEXT("Tail5")};
     for (int32 I = 0; I < UE_ARRAY_COUNT(Names); ++I)
     {
-        const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(Names[I]);
-        if (Mesh == INDEX_NONE)
-            break;
-        Bone = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+        Bone = FindBone(Bones, Names[I]);
         if (Bone == INDEX_NONE)
             break;
         // Later segments bend more, like a hanging rope.
