@@ -5,6 +5,7 @@
 // Space   Unreal component space of the Naqeeb mesh: cm, the horse faces -X, +Y is lateral, +Z up.
 // Hooves  The body moves over planted hooves. Each leg is solved from the shoulder or hip down to
 //         the pastern, which keeps its rest place and rotation.
+#include "Foundation/LowPoly.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -14,66 +15,7 @@
 
 namespace dategrove
 {
-struct Vec
-{
-    double x = 0, y = 0, z = 0;
-    friend Vec operator+(Vec a, Vec b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-    friend Vec operator-(Vec a, Vec b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-    friend Vec operator*(Vec a, double k) { return {a.x * k, a.y * k, a.z * k}; }
-};
-inline double dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-inline Vec cross(Vec a, Vec b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-inline double length(Vec a) { return std::sqrt(dot(a, a)); }
-inline Vec unit(Vec a)
-{
-    const double l = length(a);
-    return l > 1e-9 ? a * (1 / l) : Vec{0, 0, 1};
-}
-
-struct Quat
-{
-    double x = 0, y = 0, z = 0, w = 1;
-    // a * b turns by b first, as FQuat does.
-    friend Quat operator*(Quat a, Quat b)
-    {
-        return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
-                a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
-    }
-    Quat inverse() const { return {-x, -y, -z, w}; }
-    Vec turn(Vec v) const
-    {
-        const Vec q{x, y, z}, t = cross(q, v) * 2;
-        return v + t * w + cross(q, t);
-    }
-};
-inline Quat about(Vec axis, double degrees)
-{
-    const double half = degrees * 3.14159265358979 / 360;
-    const Vec v = axis * std::sin(half);
-    return {v.x, v.y, v.z, std::cos(half)};
-}
-// The smallest turn that carries one direction onto another.
-inline Quat between(Vec from, Vec to)
-{
-    const Vec a = unit(from), b = unit(to), c = cross(a, b);
-    const double w = 1 + dot(a, b);
-    const double l = std::sqrt(dot(c, c) + w * w);
-    return l < 1e-9 ? Quat{0, 0, 1, 0} : Quat{c.x / l, c.y / l, c.z / l, w / l};
-}
-
-struct Joint
-{
-    std::string name;
-    int parent = -1; // earlier in the list
-    Vec at; // rest position
-};
-
-struct BoneTurn
-{
-    int joint = 0;
-    Quat turn; // about component axes, after the parents have moved
-    Vec shift;
-};
+using namespace lowpoly;
 
 // How the body departs from standing. Degrees and centimetres.
 struct Steps

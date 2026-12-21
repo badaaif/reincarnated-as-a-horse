@@ -9,10 +9,10 @@
 #include "EngineUtils.h"
 #include "Features/DateGrove/Palms.h"
 #include "Features/RideNaqeeb/RideNaqeeb.h"
+#include "Foundation/LowPolyMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
-#include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "Pasture.h"
 #include "ProceduralMeshComponent.h"
@@ -23,27 +23,7 @@ constexpr float SignHeight = 275;
 constexpr float SignRange = 900; // from the tray to the rider's own horse
 constexpr double SaySeconds = 2.5;
 
-FVector ToUnreal(const dategrove::Vec& V)
-{
-    return FVector(V.x, V.y, V.z);
-}
-
-void AddSection(UProceduralMeshComponent& Mesh, int32 Section, const dategrove::Shape& Shape, UMaterialInterface* Paint)
-{
-    TArray<FVector> Vertices, Normals;
-    TArray<int32> Triangles;
-    TArray<FColor> Colours;
-    for (const dategrove::Corner& Corner : Shape)
-    {
-        Triangles.Add(Vertices.Num());
-        Vertices.Add(ToUnreal(Corner.at));
-        Normals.Add(ToUnreal(Corner.normal));
-        Colours.Add(FColor(Corner.colour.r, Corner.colour.g, Corner.colour.b, 0)); // alpha 0: nothing glows
-    }
-    Mesh.CreateMeshSection(Section, Vertices, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
-    if (Paint)
-        Mesh.SetMaterial(Section, Paint);
-}
+const FName DateGroveSlice(TEXT("DateGrove"));
 } // namespace
 
 ADateGrove::ADateGrove()
@@ -66,7 +46,7 @@ ADateGrove::ADateGrove()
     {
         const dategrove::Palm& Palm = dategrove::kPalms[I];
         // The trunk leans little below a horse's back.
-        Block(*FString::Printf(TEXT("Trunk%d"), I), ToUnreal(Palm.foot) + FVector(0, 0, 150),
+        Block(*FString::Printf(TEXT("Trunk%d"), I), LowPolyMesh::ToUnreal(Palm.foot) + FVector(0, 0, 150),
               FVector(dategrove::kTrunkRadius, dategrove::kTrunkRadius, 150));
     }
 }
@@ -111,26 +91,29 @@ void ADateGrove::Build()
     Shapes->SetupAttachment(RootComponent);
     Shapes->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Shapes->RegisterComponent();
-    // Pine Valley's matte vertex-colour material, with an engine fallback for stripped builds.
-    UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Features/PineValley/Paint.Paint"));
-    if (!Paint)
-        Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
-    AddSection(*Shapes, 0, dategrove::scenery(), Paint);
+    UMaterialInterface* Paint = LowPolyMesh::Paint();
+    LowPolyMesh::AddSection(*Shapes, 0, dategrove::scenery(), Paint);
     for (int32 I = 0; I < dategrove::kFullTray; ++I)
-        AddSection(*Shapes, I + 1, dategrove::bunch(I), Paint);
+        LowPolyMesh::AddSection(*Shapes, I + 1, dategrove::bunch(I), Paint);
     OnRep_Bunches();
 
-    Sign = NewObject<UTextRenderComponent>(this);
-    Sign->SetupAttachment(RootComponent);
-    Sign->SetRelativeLocation(FVector(0, 0, SignHeight));
-    Sign->SetHorizontalAlignment(EHTA_Center);
-    Sign->SetVerticalAlignment(EVRTA_TextBottom);
-    Sign->SetWorldSize(24);
-    Sign->SetTextRenderColor(FColor(255, 214, 140));
-    Sign->SetCastShadow(false);
-    Sign->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Sign->SetVisibility(false);
-    Sign->RegisterComponent();
+    auto Letters = [this](USceneComponent* Parent, const FVector& At, const FColor& Colour) {
+        auto* Text = NewObject<UTextRenderComponent>(this);
+        Text->SetupAttachment(Parent);
+        Text->SetRelativeLocation(At);
+        Text->SetHorizontalAlignment(EHTA_Center);
+        Text->SetVerticalAlignment(EVRTA_TextBottom);
+        Text->SetWorldSize(24);
+        Text->SetTextRenderColor(Colour);
+        Text->SetCastShadow(false);
+        Text->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Text->SetVisibility(false);
+        Text->RegisterComponent();
+        return Text;
+    };
+    Sign = Letters(RootComponent, FVector(0, 0, SignHeight), FColor(255, 214, 140));
+    // A dark copy just behind keeps the letters readable against the sky and the snow.
+    SignShade = Letters(Sign, FVector(-1.5, 1.2, -1.2), FColor(24, 16, 14));
 }
 
 void ADateGrove::OnRep_Bunches()
@@ -193,8 +176,11 @@ void ADateGrove::UpdateSign()
     if (SignText != Line)
     {
         SignText = Line;
-        Sign->SetText(FText::FromString(Line));
-        Sign->SetVisibility(!Line.IsEmpty());
+        for (UTextRenderComponent* Text : {Sign.Get(), SignShade.Get()})
+        {
+            Text->SetText(FText::FromString(Line));
+            Text->SetVisibility(!Line.IsEmpty());
+        }
     }
     if (Line.IsEmpty())
         return;
@@ -307,39 +293,22 @@ void UDateEater::TickComponent(float Delta, ELevelTick Type, FActorComponentTick
         Perform(Delta);
 }
 
-std::vector<dategrove::Joint> UDateEater::RestPose(const USkeletalMesh& Model)
-{
-    const FReferenceSkeleton& Skeleton = Model.GetRefSkeleton();
-    std::vector<dategrove::Joint> Joints;
-    TArray<FTransform> Placed;
-    for (int32 I = 0; I < Skeleton.GetNum(); ++I)
-    {
-        const int32 Parent = Skeleton.GetParentIndex(I);
-        const FTransform& Local = Skeleton.GetRefBonePose()[I];
-        const FTransform At = Parent == INDEX_NONE ? Local : Local * Placed[Parent];
-        Placed.Add(At);
-        const FVector Where = At.GetLocation();
-        Joints.push_back({TCHAR_TO_UTF8(*Skeleton.GetBoneName(I).ToString()), Parent, {Where.X, Where.Y, Where.Z}});
-    }
-    return Joints;
-}
-
 void UDateEater::Perform(float Delta)
 {
     if (!Naqeeb)
     {
         // RideNaqeeb registers its mesh when the horse is ready. Without it nobody dances.
         Naqeeb = GetOwner()->FindComponentByClass<UNaqeebMesh>();
-        if (!Naqeeb || !Naqeeb->GetSkeletalMeshAsset())
-        {
-            Naqeeb = nullptr;
+        if (!Naqeeb)
             return;
-        }
         Naqeeb->AddTickPrerequisiteComponent(this);
-        if (!Dancer.setup(RestPose(*Naqeeb->GetSkeletalMeshAsset())))
+    }
+    // The wardrobe can swap the horse for its classic model at any time.
+    if (Model != Naqeeb->GetSkeletalMeshAsset())
+    {
+        Model = Naqeeb->GetSkeletalMeshAsset();
+        if (Model && !Dancer.setup(UNaqeebMesh::RestJoints(*Model)))
             UE_LOG(LogTemp, Error, TEXT("DateGrove cannot find Naqeeb's joints, so the dance is off"));
-        for (const dategrove::Joint& Joint : Dancer.rest())
-            BoneNames.Add(UTF8_TO_TCHAR(Joint.name.c_str()));
     }
 
     const double Now = ServerNow();
@@ -357,10 +326,12 @@ void UDateEater::Perform(float Delta)
     if (Presence <= 0 && Wanted < 0)
         Shown = -1;
 
-    Naqeeb->Turns.Reset();
     const dategrove::Moment Moment = dategrove::momentAt(Now, Shown);
     if (!Moment.busy || Presence <= 0)
+    {
+        Naqeeb->SetTurns(DateGroveSlice, {});
         return;
+    }
     dategrove::Vec Rim;
     if (const auto* Grove = ADateGrove::Find(GetWorld()))
     {
@@ -368,8 +339,7 @@ void UDateEater::Perform(float Delta)
         const FVector Middle = GetOwner()->GetActorTransform().InverseTransformPositionNoScale(Grove->GetActorLocation());
         Rim = dategrove::nearRim({-Middle.X, -Middle.Y, 0});
     }
-    for (const dategrove::BoneTurn& Turn : Dancer.pose(Moment.beat, Moment.dance * Presence, Moment.bite * Presence, Rim))
-        Naqeeb->Turns.Add({BoneNames[Turn.joint], FQuat(Turn.turn.x, Turn.turn.y, Turn.turn.z, Turn.turn.w), ToUnreal(Turn.shift)});
+    Naqeeb->SetTurns(DateGroveSlice, Dancer.pose(Moment.beat, Moment.dance * Presence, Moment.bite * Presence, Rim));
 }
 
 void UDateGroveFeature::OnWorldBeginPlay(UWorld& World)

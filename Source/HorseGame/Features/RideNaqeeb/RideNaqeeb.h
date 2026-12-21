@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Foundation/LowPoly.h"
 #include "Foundation/PastureFeature.h"
 #include "Features/RideNaqeeb/NaqeebAnim.h"
 #include "Features/RideNaqeeb/RidingFeel.h"
@@ -50,9 +51,15 @@ public:
     // (SpinJump); RideNaqeeb never changes it.
     float HeadSpin = 0;
 
-    // Bones that another slice moves on top of the gait, parents before children. The slice that
-    // fills this (DateGrove) also empties it. RideNaqeeb never changes it.
-    TArray<FNaqeebBoneTurn> Turns;
+    // Bones that other slices move on top of the gait: one list per slice, parents before
+    // children. Each slice sets only its own, every frame before this mesh ticks.
+    TMap<FName, TArray<FNaqeebBoneTurn>> Turns;
+
+    // Replaces one slice's list. An empty pose removes it. Joints are numbered as in RestJoints.
+    void SetTurns(FName Slice, const std::vector<lowpoly::BoneTurn>& Bones);
+
+    // The skeleton's joints at rest in component space, parents first.
+    static std::vector<lowpoly::Joint> RestJoints(const USkeletalMesh& Model);
 
     UPROPERTY()
     TObjectPtr<URideNaqeebFeature> Feature;

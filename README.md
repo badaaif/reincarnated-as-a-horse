@@ -77,6 +77,14 @@ Run `./Tools/test-unit.sh HorseGame.SpinJump` for the rules and `./Tools/test-se
 
 Four date palms stand at the far end of the Pine Valley trail, and to the riders' left in the arena. Start the server and every client with `-PastureFeatures=DateGrove`. Walk up to the tray, stand still and press T to eat a date. See [the grove's guide](Tools/DateGrove/README.md) for the rules and tests.
 
+## Passerby
+
+A tourist with a phone strolls beside the Pine Valley trail and ignores horses. Ride past one and your horse kicks. They sail over your head, land upside down in the ground ahead, get up and apologise. Wait for them and you get a pat. Good manners last for two encounters, then the phone comes out again.
+
+![A horse kicks a tourist who ignored it, then gets a pat](Tools/Passerby/passerby.gif)
+
+The feature is opt-in. Pass `-PastureFeatures=Passerby` to the server and every client, or `-PastureFeatures=DateGrove,Passerby` for both. See [Passerby](Tools/Passerby/README.md) for the rules, code and tests.
+
 ## Low-poly Naqeeb
 
 Open [Naqeeb-Diorama.blend](Art/Naqeeb-Diorama.blend) in Blender 5.2 and press Space, or [watch the animation check](ValidationCaptures/Animation/Naqeeb-Diorama.mp4). The NLA timeline plays at 30 fps with cuts between actions. The jump follows the gallop once.

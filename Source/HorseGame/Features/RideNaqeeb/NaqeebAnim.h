@@ -12,6 +12,7 @@ struct FNaqeebBoneTurn
     FName Bone;
     FQuat Turn = FQuat::Identity; // about component-space axes, after the bone's parents have moved
     FVector Shift = FVector::ZeroVector; // component space, cm
+    float Still = 0; // 1 replaces the gait under this bone with the rest pose, 0 keeps it
 };
 
 // The feature retains all clips for the lifetime of the mesh.
