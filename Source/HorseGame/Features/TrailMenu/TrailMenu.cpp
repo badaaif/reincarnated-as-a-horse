@@ -6,6 +6,8 @@
 #include "Engine/Engine.h"
 #include "Misc/AutomationTest.h"
 #include "Engine/World.h"
+#include "Features/HorseStyles/HorseStyles.h"
+#include "Features/HorseStyles/RebirthOffice.h"
 #include "Fonts/CompositeFont.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameStateBase.h"
@@ -129,6 +131,8 @@ class STrailMenu final : public SLeafWidget
             Rows = {TEXT(""), TEXT(""), TEXT("BACK")};
             break;
         }
+        if ((Page == EPage::Title || Page == EPage::Session) && Feature.IsValid() && Feature->CanReincarnate())
+            Rows.Insert(FString(TEXT("REINCARNATE")), 2);
         Invalidate(EInvalidateWidgetReason::Paint);
     }
     void Back()
@@ -146,19 +150,31 @@ class STrailMenu final : public SLeafWidget
         {
         case EPage::Title:
         case EPage::Session:
-            if (Selected == 0)
+        {
+            const FString Row = Rows[Selected];
+            if (Row == TEXT("PLAY"))
+                Feature->FirstLook([Owner = Feature]() {
+                    if (Owner.IsValid())
+                        Owner->Ride();
+                });
+            else if (Row == TEXT("RESUME"))
                 Feature->Ride();
-            else if (Selected == 1)
-                Show(IsTitle() ? EPage::Join : EPage::Friends);
-            else if (Selected == 2)
+            else if (Row == TEXT("JOIN FRIENDS"))
+                Show(EPage::Join);
+            else if (Row == TEXT("FRIENDS"))
+                Show(EPage::Friends);
+            else if (Row == TEXT("REINCARNATE"))
+                Feature->Reincarnate(IsTitle());
+            else if (Row == TEXT("SETTINGS"))
                 Show(EPage::Settings);
-            else if (IsTitle())
-                UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false);
-            else if (Selected == 3)
+            else if (Row == TEXT("CONTROLS"))
                 Show(EPage::Controls);
-            else
+            else if (Row == TEXT("QUIT"))
+                UKismetSystemLibrary::QuitGame(Player.Get(), Player.Get(), EQuitPreference::Quit, false);
+            else if (Row == TEXT("LEAVE GAME"))
                 UGameplayStatics::OpenLevel(Player.Get(), FName(TrailMenu::Map));
             break;
+        }
         case EPage::Settings:
             if (Selected == 2)
             {
@@ -182,8 +198,14 @@ class STrailMenu final : public SLeafWidget
                 Message = TEXT("ENTER AN IPV4 ADDRESS AND OPTIONAL PORT");
             else
             {
-                Message = TEXT("CONNECTING...");
-                Player->ClientTravel(Address, TRAVEL_Absolute);
+                // A first-time rider fills in the Rebirth Office before meeting friends.
+                Feature->FirstLook([Weak = TWeakPtr<STrailMenu>(SharedThis(this))]() {
+                    if (const TSharedPtr<STrailMenu> Self = Weak.Pin(); Self && Self->Player.IsValid())
+                    {
+                        Self->Message = TEXT("CONNECTING...");
+                        Self->Player->ClientTravel(Self->Address, TRAVEL_Absolute);
+                    }
+                });
             }
             break;
         default:
@@ -233,6 +255,9 @@ class STrailMenu final : public SLeafWidget
     {
         if (Page == EPage::Controls || Page == EPage::Friends)
             return 705;
+        // Six session rows need the room under the heading.
+        if (Page == EPage::Session && Rows.Num() > 5)
+            return 250;
         return Page == EPage::Title ? 345 : TrailMenu::Start;
     }
     int Hit(const FGeometry &G, const FPointerEvent &E) const
@@ -454,6 +479,27 @@ void UTrailMenuFeature::Attach()
                         FScreenshotRequest::RequestScreenshot(TEXT("TrailSettings"), true, true);
                         break;
                     case 9:
+                        if (!CanReincarnate())
+                            Step = 15;
+                        else if (Menu)
+                            Reincarnate(true);
+                        break;
+                    case 11:
+                        FScreenshotRequest::RequestScreenshot(TEXT("RebirthOffice"), true, true);
+                        break;
+                    case 12:
+                        if (auto *Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>(); Styles && Styles->GetOffice())
+                            Styles->GetOffice()->SurpriseMe();
+                        break;
+                    case 13:
+                        FScreenshotRequest::RequestScreenshot(TEXT("RebirthOfficeSurprise"), true, true);
+                        break;
+                    case 14:
+                        // Back out, so the review leaves the player's saved look alone.
+                        if (auto *Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>(); Styles && Styles->GetOffice())
+                            Styles->GetOffice()->Cancel();
+                        break;
+                    case 15:
                         FPlatformMisc::RequestExit(false);
                         break;
                     }
@@ -492,7 +538,7 @@ void UTrailMenuFeature::Open()
 
 void UTrailMenuFeature::Ride()
 {
-    if (!Player.IsValid() || !Player->GetPawn() || !Menu)
+    if (!Player.IsValid() || !Player->GetPawn())
         return;
     if (TitleCamera.IsValid())
     {
@@ -501,10 +547,65 @@ void UTrailMenuFeature::Ride()
         TitleCamera->Destroy();
         TitleCamera.Reset();
     }
-    GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Menu.ToSharedRef());
+    if (Menu)
+        GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Menu.ToSharedRef());
     Menu.Reset();
     Player->SetShowMouseCursor(false);
     Player->SetInputMode(FInputModeGameOnly());
+}
+
+bool UTrailMenuFeature::CanReincarnate() const
+{
+    return GetWorld() && GetWorld()->GetSubsystem<UHorseStylesFeature>() != nullptr;
+}
+
+bool UTrailMenuFeature::Restyle(TFunction<void(bool bStamped)> Done)
+{
+    auto *Styles = GetWorld()->GetSubsystem<UHorseStylesFeature>();
+    if (!Styles || !Player.IsValid() || !Menu)
+        return false;
+    // The office takes the left of the screen. Keep the menu, and anything typed in it, for later.
+    Menu->SetVisibility(EVisibility::Collapsed);
+    if (Styles->OpenOffice(*Player, MoveTemp(Done)))
+        return true;
+    Menu->SetVisibility(EVisibility::Visible);
+    return false;
+}
+
+void UTrailMenuFeature::ShowMenu()
+{
+    if (!Menu || !Player.IsValid())
+        return;
+    Menu->SetVisibility(EVisibility::Visible);
+    Player->SetShowMouseCursor(true);
+    Player->SetInputMode(
+        FInputModeUIOnly().SetWidgetToFocus(Menu).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
+void UTrailMenuFeature::FirstLook(TFunction<void()> Then)
+{
+    bool bSkip = UHorseStylesFeature::HasSavedLook();
+#if !UE_BUILD_SHIPPING
+    // Scripted runs must not wait on a form.
+    bSkip = bSkip || FParse::Param(FCommandLine::Get(), TEXT("TrailMenuJoinProbe")) ||
+            FParse::Param(FCommandLine::Get(), TEXT("TrailMenuReview"));
+#endif
+    if (bSkip || !Restyle([this, Then](bool bStamped) {
+            ShowMenu();
+            if (bStamped)
+                Then();
+        }))
+        Then();
+}
+
+void UTrailMenuFeature::Reincarnate(bool bBackToMenu)
+{
+    Restyle([this, bBackToMenu](bool) {
+        if (bBackToMenu)
+            ShowMenu();
+        else
+            Ride();
+    });
 }
 
 void UTrailMenuFeature::Deinitialize()
@@ -565,8 +666,8 @@ void UTrailMenuFeature::RunJoinProbe()
                 }
                 else if (Stage == 3 && Menu)
                 {
-                    for (int I = 0; I < 4; ++I)
-                        Key(EKeys::Down);
+                    // LEAVE GAME is the last row.
+                    Key(EKeys::Up);
                     ++Stage;
                     Key(EKeys::Enter);
                 }
